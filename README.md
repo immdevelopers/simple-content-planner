@@ -533,3 +533,20 @@ Tautan reset akan ditulis ke log aplikasi. Konfigurasikan SMTP atau mail provide
 ## Lisensi
 
 Project ini ditujukan sebagai aplikasi internal. Sesuaikan bagian lisensi dan distribusi dengan kebijakan organisasi sebelum dipublikasikan.
+
+## Deploy produksi
+
+Server memeriksa branch `main` GitHub setiap 15 detik lewat `scp-cd.timer`. Setiap commit
+baru menjalani PHPUnit di Docker dan build frontend Vite. Deploy menjalankan migrasi
+Laravel, lalu memeriksa halaman login dan aset sebelum mengalihkan Nginx ke container baru.
+Database, konfigurasi `.env`, dan `storage/app` berasal dari instalasi produksi.
+
+```bash
+systemctl status scp-cd.timer
+journalctl -u scp-cd.service -n 100 --no-pager
+sudo systemctl start scp-cd.service
+```
+
+Unit systemd dan skrip host ada di `deployment/`. Salinan aktif skrip ada di
+`/usr/local/lib/scp-cd/deploy.sh`. Nginx mengambil upstream situs ini dari
+`/etc/scp-cd/upstream.conf` dan bergantian memakai port loopback 3251 dan 3252.

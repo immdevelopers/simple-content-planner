@@ -1,0 +1,18 @@
+[Unit]
+Description=Build, test and deploy Content Planner from GitHub main
+Wants=network-online.target
+Requires=docker.service
+After=network-online.target docker.service nginx.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/lib/scp-cd/deploy.sh
+Environment=GIT_TERMINAL_PROMPT=0
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=full
+ReadWritePaths=/etc/scp-cd
+TimeoutStartSec=30min
+TimeoutStopSec=2min
+KillMode=mixed

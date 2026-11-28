@@ -1,0 +1,31 @@
+{
+	admin off
+	auto_https off
+	frankenphp
+}
+
+:8080 {
+	root * /app/public
+	header /up X-SCP-Release {$SCP_RELEASE}
+	encode zstd gzip
+
+	map {http.request.header.X-Forwarded-Proto} {scp_https} {
+		https on
+		default off
+	}
+
+	route {
+		@hidden path_regexp hidden (^|/)\.
+		respond @hidden 404
+
+		@otherPhp {
+			path_regexp php (?i)\.php(/|$)
+			not path /index.php
+		}
+		respond @otherPhp 404
+
+		php_server {
+			env HTTPS {scp_https}
+		}
+	}
+}
