@@ -2,6 +2,7 @@
 set -Eeuo pipefail
 
 site=scp.indonesiamitramedia.com
+github_repo=immdevelopers/simple-content-planner
 app=/www/wwwroot/$site
 state=/var/lib/scp-cd
 repo=$state/source.git
@@ -11,9 +12,21 @@ nginx=/www/server/nginx/sbin/nginx
 exec 9>"$state/deploy.lock"
 flock -n 9 || exit 0
 
-timeout 35s git --git-dir="$repo" -c credential.helper= fetch --quiet --no-tags origin \
-    +refs/heads/main:refs/heads/main
-revision=$(git --git-dir="$repo" rev-parse refs/heads/main)
+github() {
+    local endpoint=$1
+    shift
+    timeout 25s gh api "repos/$github_repo/$endpoint" "$@"
+}
+
+request=$(github deployments --method GET -f environment=production -f task=deploy -F per_page=10 \
+    --jq 'map(select(.creator.login == "github-actions[bot]") |
+              select((.payload | type) == "object") | select(.payload.scp_cd == 1)) |
+           max_by(.id) // empty | [.id, .sha, .payload.quality_run_id] | @tsv')
+if [[ -z "$request" ]]; then
+    exit 0
+fi
+read -r deployment_id revision quality_run_id <<< "$request"
+[[ "$deployment_id" =~ ^[0-9]+$ && "$revision" =~ ^[a-f0-9]{40}$ && "$quality_run_id" =~ ^[0-9]+$ ]]
 image="scp-production:$revision"
 
 active_port=$(sed -nE 's@^proxy_pass http://127\.0\.0\.1:([0-9]+);$@\1@p' "$upstream")
@@ -26,15 +39,56 @@ esac
 active_release=$(docker inspect --type container \
     --format '{{.State.Running}} {{index .Config.Labels "org.opencontainers.image.revision"}}' \
     "scp-production-$active_port" 2>/dev/null || true)
-if [[ "$active_release" == "true $revision" ]]; then
+reported=$state/reported-success
+if [[ "$active_release" == "true $revision" && -f "$reported" && $(cat "$reported") == "$deployment_id" ]]; then
     exit 0
 fi
 
 failure=$state/last-failure
-if [[ -f "$failure" && $(cat "$failure") == "$revision" ]]; then
+if [[ -f "$failure" && $(cat "$failure") == "$deployment_id" ]]; then
     if (( $(date +%s) - $(stat -c %Y "$failure") < 300 )); then
         exit 0
     fi
+fi
+
+main_sha=$(github git/ref/heads/main --jq .object.sha)
+if [[ "$revision" != "$main_sha" ]]; then
+    exit 0
+fi
+
+workflow_id=$(github actions/workflows/scp-ci.yml --jq .id)
+quality=$(github "actions/runs/$quality_run_id" --jq \
+    '[.head_sha, .head_branch, .event, .status, .conclusion, .workflow_id, .head_repository.full_name] | @tsv')
+expected_quality=$(printf '%s\tmain\tpush\tcompleted\tsuccess\t%s\t%s' "$revision" "$workflow_id" "$github_repo")
+if [[ "$quality" != "$expected_quality" ]]; then
+    printf 'Deployment %s has no successful Content Planner CI for %s\n' "$deployment_id" "$revision" >&2
+    exit 1
+fi
+
+require_latest_main() {
+    local latest
+    latest=$(github git/ref/heads/main --jq .object.sha) || return
+    if [[ "$latest" != "$revision" ]]; then
+        printf 'Main advanced to %s before activating %s\n' "$latest" "$revision" >&2
+        return 1
+    fi
+}
+
+report_status() {
+    local status=$1 description=$2
+    github "deployments/$deployment_id/statuses" --method POST \
+        -f "state=$status" -f "description=$description" -f "environment_url=https://$site" >/dev/null
+}
+
+report_success() {
+    if report_status success 'Content Planner is healthy on the verified main commit.'; then
+        printf '%s\n' "$deployment_id" > "$reported"
+    fi
+}
+
+if [[ "$active_release" == "true $revision" ]]; then
+    report_success
+    exit 0
 fi
 
 candidate="scp-production-$next_port"
@@ -57,7 +111,7 @@ reload_nginx() {
 cleanup() {
     local code=$?
     if (( code != 0 )); then
-        printf '%s\n' "$revision" > "$failure"
+        printf '%s\n' "$deployment_id" > "$failure"
         printf 'Deployment failed for %s\n' "$revision" >&2
         if "$switch_pending"; then
             if set_upstream "$active_port" && reload_nginx; then
@@ -71,6 +125,7 @@ cleanup() {
             docker rm -f "$candidate" >/dev/null || true
         fi
         docker image rm "$image" >/dev/null 2>&1 || true
+        report_status failure 'Deployment failed. Check scp-cd.service on the production server.' || true
     fi
     rm -rf -- "$context"
 }
@@ -108,9 +163,15 @@ check_login() {
     done <<< "$assets"
 }
 
-printf 'Building %s from GitHub main\n' "$revision"
+timeout 35s git --git-dir="$repo" -c credential.helper= fetch --quiet --no-tags origin \
+    +refs/heads/main:refs/heads/main
+if [[ $(git --git-dir="$repo" rev-parse refs/heads/main) != "$revision" ]]; then
+    printf 'Main advanced before build. Skipping %s\n' "$revision"
+    exit 0
+fi
+report_status in_progress 'CI passed. Building and checking the production container.' || true
+printf 'Building %s from verified GitHub deployment %s (CI run %s)\n' "$revision" "$deployment_id" "$quality_run_id"
 git --git-dir="$repo" archive "$revision" | tar -x -C "$context"
-docker build --target tests --output type=cacheonly "$context"
 docker build --target production --label "org.opencontainers.image.revision=$revision" \
     --tag "$image" "$context"
 
@@ -133,8 +194,11 @@ candidate_started=true
 local_url="http://127.0.0.1:$next_port"
 local_headers=(-H "Host: $site" -H "X-Forwarded-Proto: https")
 await_release "$local_url" "${local_headers[@]}"
+require_latest_main
 docker exec "$candidate" php artisan migrate --force --no-interaction
 check_login "$local_url" "${local_headers[@]}"
+
+require_latest_main
 
 switch_pending=true
 set_upstream "$next_port"
@@ -145,4 +209,5 @@ check_login "https://$site" "${origin_args[@]}"
 switch_pending=false
 
 rm -f -- "$failure"
+report_success
 printf 'Deployed %s via %s on port %s\n' "$revision" "$candidate" "$next_port"

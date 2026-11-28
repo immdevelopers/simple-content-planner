@@ -536,10 +536,13 @@ Project ini ditujukan sebagai aplikasi internal. Sesuaikan bagian lisensi dan di
 
 ## Deploy produksi
 
-Server memeriksa branch `main` GitHub setiap 15 detik lewat `scp-cd.timer`. Setiap commit
-baru menjalani PHPUnit di Docker dan build frontend Vite. Deploy menjalankan migrasi
-Laravel, lalu memeriksa halaman login dan aset sebelum mengalihkan Nginx ke container baru.
-Database, konfigurasi `.env`, dan `storage/app` berasal dari instalasi produksi.
+GitHub Actions menjalankan PHPUnit di Docker untuk pull request dan push ke
+`main`. Setelah CI pada `main` lulus, workflow deploy membuat permintaan di GitHub
+Deployments. `scp-cd.timer` memeriksa antrean sekitar sekali per menit. Server
+memverifikasi commit dan hasil CI, membangun image produksi, menjalankan migrasi
+Laravel, lalu memeriksa login dan aset sebelum mengalihkan Nginx. Hasil deploy
+dikirim kembali ke GitHub. Container memakai database, `.env`, dan
+`storage/app` dari instalasi produksi.
 
 ```bash
 systemctl status scp-cd.timer

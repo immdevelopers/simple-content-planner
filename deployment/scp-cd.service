@@ -1,5 +1,5 @@
 [Unit]
-Description=Build, test and deploy Content Planner from GitHub main
+Description=Deploy CI-verified Content Planner releases
 Wants=network-online.target
 Requires=docker.service
 After=network-online.target docker.service nginx.service
@@ -7,7 +7,7 @@ After=network-online.target docker.service nginx.service
 [Service]
 Type=oneshot
 ExecStart=/usr/local/lib/scp-cd/deploy.sh
-Environment=GIT_TERMINAL_PROMPT=0
+Environment=GIT_TERMINAL_PROMPT=0 GH_CONFIG_DIR=/root/.config/gh GH_PROMPT_DISABLED=1
 UMask=0077
 NoNewPrivileges=yes
 PrivateTmp=yes

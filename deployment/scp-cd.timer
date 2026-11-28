@@ -1,9 +1,10 @@
 [Unit]
-Description=Check Content Planner GitHub main every 15 seconds
+Description=Check Content Planner GitHub deployment queue every minute
 
 [Timer]
-OnCalendar=*-*-* *:*:00/15
-AccuracySec=1s
+OnBootSec=2min
+OnUnitInactiveSec=60s
+AccuracySec=5s
 
 [Install]
 WantedBy=timers.target

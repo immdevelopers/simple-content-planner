@@ -1,0 +1,43 @@
+name: Deploy Content Planner production
+
+on:
+  workflow_run:
+    workflows: [Content Planner quality]
+    branches: [main]
+    types: [completed]
+
+permissions:
+  contents: read
+  deployments: write
+
+jobs:
+  request:
+    name: Queue verified main commit
+    if: >-
+      github.repository == 'immdevelopers/simple-content-planner' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_SHA: ${{ github.event.workflow_run.head_sha }}
+      QUALITY_RUN_ID: ${{ github.event.workflow_run.id }}
+    steps:
+      - name: Create GitHub deployment
+        run: |
+          set -euo pipefail
+          [[ "$RELEASE_SHA" =~ ^[a-f0-9]{40}$ && "$QUALITY_RUN_ID" =~ ^[0-9]+$ ]]
+          main=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          if [[ "$main" != "$RELEASE_SHA" ]]; then
+              echo "Skip $RELEASE_SHA because main has advanced to $main."
+              exit 0
+          fi
+          request=$(jq -n --arg sha "$RELEASE_SHA" --argjson run "$QUALITY_RUN_ID" '{
+              ref: $sha, task: "deploy", environment: "production",
+              production_environment: true, auto_merge: false, required_contexts: [],
+              description: "Content Planner CI passed. Awaiting server deployment.",
+              payload: {scp_cd: 1, quality_run_id: $run}
+          }' | gh api "repos/$GITHUB_REPOSITORY/deployments" --method POST --input - --jq .id)
+          printf 'Queued deployment %s for %s.\n' "$request" "$RELEASE_SHA" >> "$GITHUB_STEP_SUMMARY"
