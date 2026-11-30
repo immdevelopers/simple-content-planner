@@ -146,11 +146,12 @@ document.addEventListener('DOMContentLoaded', () => {
             stage.querySelectorAll('video,audio').forEach((media) => media.pause());
             stage.replaceChildren();
             const type = file.previewType;
-            if (['image', 'video', 'audio', 'pdf'].includes(type)) {
-                const media = document.createElement(type === 'image' ? 'img' : type === 'pdf' ? 'iframe' : type);
+            if (['image', 'video', 'audio', 'pdf', 'text'].includes(type)) {
+                const framed = ['pdf', 'text'].includes(type);
+                const media = document.createElement(type === 'image' ? 'img' : framed ? 'iframe' : type);
                 media.src = file.previewUrl;
                 if (type === 'image') media.alt = file.previewName;
-                if (type === 'pdf') { media.title = file.previewName; media.setAttribute('sandbox', ''); }
+                if (framed) { media.title = file.previewName; media.setAttribute('sandbox', ''); }
                 if (['video', 'audio'].includes(type)) { media.controls = true; media.preload = 'metadata'; }
                 if (type === 'video') { media.playsInline = true; if (file.previewPoster) media.poster = file.previewPoster; }
                 stage.append(media);

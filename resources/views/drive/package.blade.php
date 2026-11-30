@@ -17,7 +17,7 @@
             @if ($firstFile?->previewType() === 'video')<video controls playsinline preload="metadata" @if ($cover) poster="{{ $cover->previewUrl() }}" @endif src="{{ $firstFile->previewUrl() }}">Browser belum mendukung video ini.</video>
             @elseif ($firstFile?->previewType() === 'image')<img src="{{ $firstFile->previewUrl() }}" alt="{{ $firstFile->label ?: $firstFile->original_name }}">
             @elseif ($firstFile?->previewType() === 'audio')<audio controls preload="metadata" src="{{ $firstFile->previewUrl() }}"></audio>
-            @elseif ($firstFile?->previewType() === 'pdf')<iframe src="{{ $firstFile->previewUrl() }}" title="{{ $firstFile->original_name }}" sandbox></iframe>
+            @elseif (in_array($firstFile?->previewType(), ['pdf', 'text'], true))<iframe src="{{ $firstFile->previewUrl() }}" title="{{ $firstFile->original_name }}" sandbox></iframe>
             @else<div class="drive-inline-empty"><span class="icon"><svg><use href="#i-folder"/></svg></span><strong>{{ $firstFile ? 'Preview belum tersedia untuk file ini.' : 'Belum ada file yang diunggah.' }}</strong><p>{{ $firstFile ? 'Gunakan tombol unduh untuk membuka file aslinya.' : 'Materi akan tampil di sini setelah PIC mengunggah file di Upload Konten.' }}</p></div>@endif
         </div>
         <div class="drive-inline-file-heading">

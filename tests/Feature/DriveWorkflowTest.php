@@ -156,4 +156,22 @@ class DriveWorkflowTest extends TestCase
             $user->canManageDrive() ? $response->assertSee($packet->preparationUrl()) : $response->assertDontSee('Kelola di Upload Konten');
         }
     }
+
+    public function test_text_and_svg_attachments_have_sandboxed_inline_preview_served_as_plain_text(): void
+    {
+        $pic = User::factory()->create(['role' => 'pic']);
+        $packet = $this->packet(Brand::factory()->create(), $pic, 'draft', false);
+        $this->actingAs($pic);
+        foreach (['text/plain' => 'notes.txt', 'image/svg+xml' => 'art.svg'] as $mime => $name) {
+            $file = $packet->files()->create(['uploaded_by' => $pic->id, 'path' => $name, 'original_name' => $name, 'mime_type' => $mime, 'size' => 32, 'kind' => 'attachment', 'position' => 1]);
+            Storage::disk('drive')->put($name, '<script>parent.alert("unsafe")</script>');
+            $this->get($packet->browserUrl())->assertOk()
+                ->assertSee('<iframe src="'.$file->previewUrl().'" title="'.$name.'" sandbox></iframe>', false)
+                ->assertDontSee('<script>parent.alert', false);
+            $this->get($file->previewUrl())->assertOk()
+                ->assertHeader('Content-Type', 'text/plain; charset=UTF-8')
+                ->assertHeader('X-Content-Type-Options', 'nosniff');
+            $file->delete();
+        }
+    }
 }
