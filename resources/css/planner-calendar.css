@@ -1,0 +1,160 @@
+/* Calendar hierarchy: quiet glass frame, clear dates, solid planner blocks. */
+.studio-page .studio-shell .dashboard-panel .overview-calendar {
+    --ov-surface: #171411a6;
+    --ov-soft: #ffffff04;
+    --ov-hover: #b99b7c0d;
+    --ov-selected: #75533838;
+    --ov-border: #d4c0ad1c;
+    --ov-selection: #b89a7b;
+    --planner-fill: #ede5db;
+    --planner-ink: #2b2119;
+    --planner-muted: #5e4c3e;
+    --planner-pill: #5b3e2514;
+    --planner-shadow: 0 5px 12px #00000026;
+    --calendar-control: #44382e;
+    background: #241d1780;
+}
+html[data-theme=light] .studio-page .studio-shell .dashboard-panel .overview-calendar {
+    --ov-surface: #fffdf9c9;
+    --ov-soft: #74614b06;
+    --ov-hover: #76573e08;
+    --ov-selected: #e7d8c5b3;
+    --ov-border: #58412d1c;
+    --ov-selection: #8a674a;
+    --planner-fill: #423126;
+    --planner-ink: #fffaf3;
+    --planner-muted: #e4d4c4;
+    --planner-pill: #fff8ea17;
+    --planner-shadow: 0 5px 12px #49332114;
+    --calendar-control: #ffffff;
+    background: #fffcf5a6;
+}
+.studio-page .studio-shell .overview-calendar .overview-heading {
+    padding: 20px 24px;
+    background: #7b604110;
+}
+.studio-page .studio-shell .overview-calendar .overview-title-group h2 {font-size:22px;font-weight:650;letter-spacing:-.03em}
+.studio-page .studio-shell .overview-calendar .overview-calendar-icon {background:#9474531a;border:0;color:var(--s-accent)}
+.studio-page .studio-shell .overview-calendar .overview-summary {color:var(--s-muted);font-size:14px}
+.studio-page .studio-shell .overview-calendar .overview-summary strong {color:var(--s-ink);font-weight:650}
+.studio-page .studio-shell .overview-calendar .overview-toolbar {padding:20px 24px 16px}
+.studio-page .studio-shell .overview-calendar .overview-month-navigation {gap:12px}
+.studio-page .studio-shell .overview-calendar .overview-month-navigation h3 {font-size:25px;font-weight:600;letter-spacing:-.04em}
+.studio-page .studio-shell .overview-calendar .overview-month-navigation h3>span {color:var(--s-muted);font-weight:450}
+.studio-page .studio-shell .overview-calendar :is(.overview-icon-button,.overview-today,.overview-period-picker) {background:var(--calendar-control);border:0;border-radius:8px;color:var(--s-ink)}
+.studio-page .studio-shell .overview-calendar .overview-icon-button {width:36px;height:36px}
+.studio-page .studio-shell .overview-calendar .overview-today {padding:8px 12px;font-size:14px;font-weight:550}
+.studio-page .studio-shell .overview-calendar .overview-period-picker {width:36px;height:36px}
+.studio-page .studio-shell .overview-calendar .overview-filters {padding:0 24px 20px;gap:16px}
+.studio-page .studio-shell .overview-calendar :is(.overview-search,.overview-status select,.overview-brand-chip) {background:var(--calendar-control);border-color:transparent;color:var(--s-muted);min-height:36px;border-radius:8px}
+.studio-page .studio-shell .overview-calendar .overview-search input {color:var(--s-ink)}
+.studio-page .studio-shell .overview-calendar .overview-brand-chip {font-size:13px;padding:7px 11px}
+.studio-page .studio-shell .overview-calendar .overview-brand-chip.is-active {background:var(--s-ink);color:var(--s-card-strong);border-color:transparent}
+.studio-page .studio-shell .overview-calendar .overview-brand-chip[data-color].is-active {background:var(--planner-fill);color:var(--planner-ink)}
+.studio-page .studio-shell .overview-calendar .overview-brand-chip.is-active .brand-color-dot {background:currentColor}
+.studio-page .studio-shell .overview-calendar .overview-brand-chip>span:last-child:not(.brand-color-dot) {color:inherit;opacity:.8}
+.studio-page .studio-shell .overview-calendar .overview-view-switch {background:var(--calendar-control);border:0;padding:4px;border-radius:10px}
+.studio-page .studio-shell .overview-calendar .overview-view-switch button {min-height:34px;font-size:14px;padding:7px 13px;border:0;border-radius:7px;font-weight:550}
+.studio-page .studio-shell .overview-calendar .overview-weekdays {background:#80634712}
+.studio-page .studio-shell .overview-calendar .overview-weekdays span {font-size:13px;font-weight:650;padding:13px 14px;color:var(--s-muted)}
+.studio-page .studio-shell .overview-calendar .overview-day {min-height:clamp(74px,8.6vh,112px);padding:8px;background:var(--ov-surface)}
+.studio-page .studio-shell .overview-calendar .overview-day:nth-child(7n),
+.studio-page .studio-shell .overview-calendar .overview-day:nth-child(7n-1) {background:var(--ov-soft)}
+.studio-page .studio-shell .overview-calendar .overview-day.is-outside {background:#8f7b6610}
+.studio-page .studio-shell .overview-calendar .overview-day.is-selected {background:var(--ov-selected);box-shadow:inset 0 0 0 1px var(--ov-selection)}
+.studio-page .studio-shell .overview-calendar .overview-day-select {font-size:14px;font-weight:600;color:var(--s-ink);padding:0 1px 7px;min-height:31px}
+.studio-page .studio-shell .overview-calendar .overview-day-select>span {width:27px;height:27px;border-radius:7px}
+.studio-page .studio-shell .overview-calendar .overview-day-select small {display:inline-grid;place-items:center;min-width:19px;height:19px;background:#8d70511c;border-radius:5px;font-size:11px;font-weight:650;color:var(--s-muted);opacity:1;padding:0}
+.studio-page .studio-shell .overview-calendar .overview-day-select small:empty {display:none}
+.studio-page .studio-shell .overview-calendar .overview-day.is-today .overview-day-select>span {background:var(--s-accent);color:var(--s-on-accent)}
+.studio-page .studio-shell .overview-calendar .overview-day-events {gap:7px}
+.studio-page .studio-shell .overview-calendar .overview-event {
+    display:grid;gap:7px;
+    background:var(--planner-fill);color:var(--planner-ink);
+    padding:11px 10px 10px;border:0;border-radius:8px;
+    box-shadow:var(--planner-shadow);line-height:1.35;
+    transition:box-shadow .15s,transform .15s;
+}
+.studio-page .studio-shell .overview-calendar .overview-event:hover {filter:none;transform:translateY(-1px);box-shadow:0 7px 16px #00000026}
+.studio-page .studio-shell .overview-calendar .overview-event-meta {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:7px;margin:0;font-size:12px;color:var(--planner-muted)}
+.studio-page .studio-shell .overview-calendar .overview-event-meta>span {font-weight:600}
+.studio-page .studio-shell .overview-calendar .overview-event-meta time {color:inherit;font-size:12px;opacity:1}
+.studio-page .studio-shell .overview-calendar .overview-event strong {color:var(--planner-ink);font-size:14px;font-weight:600;line-height:1.4}
+.studio-page .studio-shell .overview-calendar .overview-event-state {display:inline-flex;align-items:center;justify-self:start;gap:4px;font-size:11px;line-height:1.4;font-weight:500;color:var(--planner-muted);padding:3px 6px;background:var(--planner-pill);border-radius:4px}
+.studio-page .studio-shell .overview-calendar .overview-event.is-made .overview-event-state {font-weight:650}
+.studio-page .studio-shell .overview-calendar .overview-day.is-outside .overview-event {opacity:.8}
+.studio-page .studio-shell .overview-calendar .overview-more {font-weight:600;padding:7px 3px;font-size:12px;color:var(--s-ink)}
+.studio-page .studio-shell .overview-calendar .overview-inspector {background:#8b6c4912;padding:22px 20px}
+.studio-page .studio-shell .overview-calendar .overview-selected-date {font-size:23px;font-weight:600;line-height:1.25;margin-top:17px}
+.studio-page .studio-shell .overview-calendar .overview-day-caption {font-size:13px;line-height:1.6;color:var(--s-muted);margin-bottom:16px}
+.studio-page .studio-shell .overview-calendar .overview-day-empty {background:var(--calendar-control);border:0;border-radius:10px;padding:20px 15px}
+.studio-page .studio-shell .overview-calendar .overview-day-empty svg {opacity:.7;margin-bottom:8px}
+.studio-page .studio-shell .overview-calendar .overview-day-empty strong {font-size:14px}
+.studio-page .studio-shell .overview-calendar .overview-day-empty p {color:var(--s-muted);line-height:1.6}
+.studio-page .studio-shell .overview-calendar :is(.overview-detail-card,.overview-agenda-card,.overview-mini-plan) {background:var(--planner-fill);color:var(--planner-ink);border:0;border-radius:9px;box-shadow:var(--planner-shadow)}
+.studio-page .studio-shell .overview-calendar .overview-detail-card {padding:16px}
+.studio-page .studio-shell .overview-calendar .overview-detail-title {font-size:17px;line-height:1.4;margin:12px 0 7px;color:var(--planner-ink)}
+.studio-page .studio-shell .overview-calendar :is(.overview-detail-meta,.overview-detail-meta time,.overview-detail-card p,.overview-brand-label,.overview-agenda-time,.overview-agenda-time small,.overview-agenda-content>span:last-child,.overview-mini-date,.overview-mini-date small,.overview-mini-plan>span:last-child>small) {color:var(--planner-muted)}
+.studio-page .studio-shell .overview-calendar :is(.overview-detail-card,.overview-agenda-card) .brand-color-dot {background:currentColor}
+.studio-page .studio-shell .overview-calendar :is(.overview-detail-card,.overview-agenda-card) .overview-status-badge {color:var(--planner-ink);background:var(--planner-pill);border:0;padding:5px 7px}
+.studio-page .studio-shell .overview-calendar .overview-workspace-link {color:var(--planner-ink);border-color:var(--planner-pill);font-weight:550}
+.studio-page .studio-shell .overview-calendar .overview-month-schedule [data-overview-month-schedule] {display:grid;gap:8px}
+.studio-page .studio-shell .overview-calendar .overview-mini-plan {padding:12px 10px;gap:10px}
+.studio-page .studio-shell .overview-calendar .overview-mini-plan strong {font-size:13px;color:var(--planner-ink);font-weight:550}
+.studio-page .studio-shell .overview-calendar .overview-mini-plan .brand-color-dot {background:currentColor}
+.studio-page .studio-shell .overview-calendar .overview-mini-date {font-weight:600}
+.studio-page .studio-shell .overview-calendar .overview-progress-track {height:6px}
+.studio-page .studio-shell .overview-calendar .overview-agenda-card {padding:18px;gap:16px}
+.studio-page .studio-shell .overview-calendar .overview-agenda-content strong {font-size:16px;font-weight:600;color:var(--planner-ink)}
+.studio-page .studio-shell .overview-calendar .overview-agenda-content>.overview-brand-label {font-size:13px}
+.studio-page .studio-shell .overview-calendar .overview-agenda-time {font-size:16px}
+.studio-page .studio-shell .overview-calendar .overview-calendar-footer {padding:15px 18px;color:var(--s-muted)}
+@media (max-width:1100px) and (min-width:681px) {
+    .studio-page .studio-shell .overview-calendar .overview-filter-tools {flex-wrap:wrap;justify-content:end}
+    .studio-page .studio-shell .overview-calendar .overview-event {padding:9px 7px}
+    .studio-page .studio-shell .overview-calendar .overview-event-meta {grid-template-columns:minmax(0,1fr);gap:2px}
+}
+@media (max-width:900px) {
+    .studio-page .studio-shell .overview-calendar .overview-inspector {padding:20px}
+    .studio-page .studio-shell .overview-calendar .overview-month-schedule {grid-column:1/-1;grid-row:auto}
+    .studio-page .studio-shell .overview-calendar .overview-month-schedule [data-overview-month-schedule] {grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (max-width:680px) {
+    .studio-page .studio-shell .overview-calendar .overview-heading {padding:17px 14px;gap:14px}
+    .studio-page .studio-shell .overview-calendar .overview-title-group h2 {font-size:21px}
+    .studio-page .studio-shell .overview-calendar .overview-summary {font-size:12px;gap:6px}
+    .studio-page .studio-shell .overview-calendar .overview-toolbar {display:grid;grid-template-columns:auto minmax(0,1fr) auto;padding:16px 12px;gap:13px 8px}
+    .studio-page .studio-shell .overview-calendar .overview-month-navigation {display:contents}
+    .studio-page .studio-shell .overview-calendar .overview-nav-pair {grid-column:1;grid-row:1}
+    .studio-page .studio-shell .overview-calendar .overview-month-navigation h3 {grid-column:2;grid-row:1;font-size:clamp(18px,4.8vw,21px);white-space:normal;line-height:1.2}
+    .studio-page .studio-shell .overview-calendar .overview-icon-button {width:28px;height:34px}
+    .studio-page .studio-shell .overview-calendar .overview-today {grid-column:1;grid-row:2;font-size:12px;padding:7px 9px;white-space:nowrap}
+    .studio-page .studio-shell .overview-calendar .overview-period-picker {grid-column:3;grid-row:1;width:30px;height:34px}
+    .studio-page .studio-shell .overview-calendar .overview-view-switch {grid-column:2/-1;grid-row:2;justify-self:end;margin:0}
+    .studio-page .studio-shell .overview-calendar .overview-filters {padding:0 12px 17px;gap:13px}
+    .studio-page .studio-shell .overview-calendar .overview-filter-tools {width:100%;gap:8px}
+    .studio-page .studio-shell .overview-calendar .overview-search {flex:1;min-width:100px}
+    .studio-page .studio-shell .overview-calendar .overview-status select {font-size:12px;max-width:130px}
+    .studio-page .studio-shell .overview-calendar .overview-brand-chip {font-size:12px;padding:7px 9px}
+    .studio-page .studio-shell .overview-calendar .overview-weekdays span {font-size:12px;padding:12px 0;text-align:center}
+    .studio-page .studio-shell .overview-calendar .overview-day {min-height:65px;padding:6px 2px}
+    .studio-page .studio-shell .overview-calendar .overview-day-select {justify-content:center;padding:0;min-height:28px;font-size:14px}
+    .studio-page .studio-shell .overview-calendar .overview-day-select small {display:none}
+    .studio-page .studio-shell .overview-calendar .overview-day.has-events .overview-day-select>span {background:var(--planner-fill);color:var(--planner-ink)}
+    .studio-page .studio-shell .overview-calendar .overview-day.is-today .overview-day-select>span {background:var(--s-accent);color:var(--s-on-accent)}
+    .studio-page .studio-shell .overview-calendar .overview-day-events {display:none}
+    .studio-page .studio-shell .overview-calendar .overview-day-dots {margin-top:7px}
+    .studio-page .studio-shell .overview-calendar .overview-day-dots i {background:var(--brand-color);width:5px;height:4px;border-radius:2px}
+    .studio-page .studio-shell .overview-calendar .overview-inspector {padding:20px 15px}
+    .studio-page .studio-shell .overview-calendar .overview-month-schedule [data-overview-month-schedule] {grid-template-columns:minmax(0,1fr)}
+    .studio-page .studio-shell .overview-calendar .overview-selected-date {font-size:23px}
+    .studio-page .studio-shell .overview-calendar .overview-agenda {padding:18px 12px}
+    .studio-page .studio-shell .overview-calendar .overview-agenda-day {grid-template-columns:minmax(0,1fr);gap:12px;margin-bottom:24px}
+    .studio-page .studio-shell .overview-calendar .overview-agenda-card {display:grid;grid-template-columns:38px minmax(0,1fr);padding:15px 12px;gap:12px;align-items:start}
+    .studio-page .studio-shell .overview-calendar .overview-agenda-card>.overview-status-badge {grid-column:2;justify-self:start;margin:0;max-width:100%;white-space:normal}
+    .studio-page .studio-shell .overview-calendar .overview-agenda-content strong {font-size:15px}
+    .studio-page .studio-shell .overview-calendar .overview-calendar-footer {padding:13px 10px;font-size:11px;gap:7px}
+}
+@media (prefers-reduced-motion:reduce) {
+    .studio-page .studio-shell .overview-calendar .overview-event:hover {transform:none}
+}

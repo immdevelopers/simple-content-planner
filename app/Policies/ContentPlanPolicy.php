@@ -10,26 +10,26 @@ class ContentPlanPolicy
 {
     public function create(User $user, Brand $brand): bool
     {
-        return $brand->user_id === $user->id;
+        return $user->canWritePlanner();
     }
 
     public function view(User $user, ContentPlan $contentPlan): bool
     {
-        return $contentPlan->brand->user_id === $user->id;
+        return $user->canViewPlanner();
     }
 
     public function update(User $user, ContentPlan $contentPlan): bool
     {
-        return $this->view($user, $contentPlan);
+        return $user->canWritePlanner();
     }
 
     public function delete(User $user, ContentPlan $contentPlan): bool
     {
-        return $this->view($user, $contentPlan);
+        return $user->isSuperAdmin();
     }
 
     public function toggleStatus(User $user, ContentPlan $contentPlan): bool
     {
-        return $this->view($user, $contentPlan);
+        return $user->canCompleteContent();
     }
 }

@@ -1,0 +1,58 @@
+/* One scrolling body per dialog; the heading and actions stay in the frame. */
+.studio-page [data-modal] .modal{display:flex;flex-direction:column;max-height:calc(100svh - 32px);overflow:hidden}
+.studio-page [data-modal] .modal>form{display:flex;flex:1 1 auto;flex-direction:column;min-height:0;max-height:inherit;overflow:hidden}
+.studio-page [data-modal] :is(.modal-head,.modal-foot){flex-shrink:0}
+.studio-page [data-modal] .modal-body{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--s-accent) transparent}
+.studio-page [data-modal] .modal-head{align-items:flex-start}
+.studio-page [data-modal] .modal-title{font-size:20px;line-height:1.3}
+.studio-page [data-modal] :is(.modal-caption,.modal-draft-note,.field-help){line-height:1.65}
+.studio-page [data-modal] .modal-foot .btn{min-height:36px}
+.studio-page [data-modal] .modal-body select{max-width:100%}
+.studio-page [data-modal] label[role=button]:focus-visible{outline:2px solid var(--s-accent);outline-offset:4px}
+
+/* Keep covers stable while the original portrait/landscape asset is loading. */
+.studio-page .drive-package-cover{aspect-ratio:16/9;overflow:hidden;isolation:isolate}
+.studio-page .drive-package-cover>img{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:cover}
+.studio-page .drive-package-card{display:flex;flex-direction:column}
+.studio-page .drive-package-card-body{display:flex;flex:1;flex-direction:column;min-width:0;gap:0}
+.studio-page .drive-package-card h4{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.studio-page .drive-package-card footer{margin-top:auto;padding-top:16px}
+.studio-page .drive-package-card-body>p{margin-bottom:16px}
+
+/* Consistent affordances without adding decorative outlines to the cards. */
+.studio-page .drive-folder-choice summary{justify-content:flex-start;gap:8px}
+.studio-page .drive-folder-choice summary>span{margin-left:auto}
+.studio-page .drive-folder-choice summary::after{content:'⌄';font-size:16px;line-height:1;color:var(--s-ink)}
+.studio-page .drive-folder-choice[open] summary::after{transform:rotate(180deg)}
+.studio-page .drive-order-editor summary>span{font-size:0}
+.studio-page .drive-order-editor summary>span::after{content:'⌄';font-size:16px;display:inline-block}
+.studio-page .drive-order-editor[open] summary>span::after{transform:rotate(180deg)}
+.studio-page :is(.drive-page,.settings-page,.dashboard-brands) :is(button,a,input,select):focus-visible{outline:2px solid var(--s-accent);outline-offset:3px}
+.studio-page #content-modal .editor-tool.is-active{background:var(--s-accent);color:var(--s-on-accent);box-shadow:inset 0 0 0 1px var(--s-accent)}
+.studio-page #content-modal .editor-tool:focus-visible{outline:2px solid var(--s-accent);outline-offset:2px}
+form[aria-busy=true] [data-submission-locked]{opacity:.65;cursor:progress}
+
+/* Larger touch areas and readable form text on phones; dense calendar stays compact. */
+@media(max-width:760px){
+    .studio-page [data-modal] :is(.modal-head,.modal-body,.modal-foot){padding:16px}
+    .studio-page [data-modal] :is(.modal-foot .btn,.modal-head>button){min-height:40px}
+    .studio-page [data-modal] .modal-head>button{width:40px;height:40px}
+    .studio-page [data-modal] .field :is(input:not([type=checkbox]):not([type=radio]),select,textarea){font-size:16px;min-height:42px}
+    .studio-page [data-modal] .field label{font-size:13px}
+    .studio-page #content-modal .editor-tool{font-size:14px}
+    .studio-page #content-modal .editor-area{font-size:16px}
+    .studio-page #content-modal .field :is(input:not([type=checkbox]):not([type=radio]),select,textarea){font-size:16px;min-height:42px}
+    .studio-page #content-modal .editor-tool{min-width:36px;min-height:38px}
+    .studio-page :is(.drive-page,.settings-page) .btn{min-height:40px}
+    .studio-page .drive-page :is(input[type=search],select){min-height:40px}
+    .studio-page .drive-preview-dialog .btn{min-width:40px;min-height:40px}
+    .studio-page .studio-shell .dashboard-panel .brand-card .icon-only{width:40px;min-height:40px}
+    .studio-page .studio-shell .dashboard-panel .brand-open-btn{min-height:40px}
+    .studio-page .studio-shell .dashboard-panel .brand-card{min-height:150px}
+    .auth-page .login-form input:not([type=checkbox]){font-size:16px}
+}
+@media(prefers-reduced-motion:reduce){
+    .studio-page .overlay.is-attention .modal{animation:none}
+    .studio-page .drive-brand-card{transition:none}
+    .studio-page .drive-brand-card:hover{transform:none}
+}

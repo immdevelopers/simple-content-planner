@@ -1,7 +1,17 @@
+import './dashboard-tabs';
+import './auth';
+import './themed-select';
+import './dashboard-calendar';
+import './calendar-content-dialog';
+import './drive';
+import { copyPlainText } from './clipboard';
+import { plannerPlatforms } from './planner-fields';
+
 const themeKey = 'imm-theme';
 const toastTimers = new WeakMap();
 const selectedContentFiles = new WeakMap();
 const contentPreviewUrls = new WeakMap();
+const modalOpeners = new WeakMap();
 
 function dismissToast(toast) {
     if (!toast || toast.classList.contains('is-leaving')) return;
@@ -58,28 +68,121 @@ function applyTheme(theme) {
     const selected = theme === 'light' ? 'light' : 'dark';
     document.documentElement.dataset.theme = selected;
     localStorage.setItem(themeKey, selected);
-    document.querySelectorAll('[data-theme]').forEach((button) => {
+    document.querySelectorAll('button[data-theme]').forEach((button) => {
         button.classList.toggle('active', button.dataset.theme === selected);
+        button.setAttribute('aria-pressed', String(button.dataset.theme === selected));
     });
 }
 
 function openModal(id) {
     const modal = document.getElementById(id);
     if (!modal) return;
+    modalOpeners.set(modal, document.activeElement);
     modal.classList.add('open');
     modal.classList.remove('is-attention');
-    modal.querySelector('input:not([type=hidden]), button, select')?.focus();
+    document.body.classList.add('form-modal-open');
+    modal.querySelectorAll('[data-editor-command][aria-pressed]').forEach((button) => { button.setAttribute('aria-pressed', 'false'); button.classList.remove('is-active'); });
+    focusModalField(modal);
 }
 
 function closeModal(modal) {
     modal?.classList.remove('open');
+    modal?.querySelectorAll('#account-form input[type=password]').forEach((input) => { input.value = ''; });
+    if (!document.querySelector('[data-modal].open')) document.body.classList.remove('form-modal-open');
+    modalOpeners.get(modal)?.focus({ preventScroll: true });
 }
+
+function modalFocusable(modal) {
+    return [...modal.querySelectorAll('button, input:not([type=hidden]), select, textarea, a[href], [contenteditable=true], [tabindex]')]
+        .filter((element) => !element.disabled && element.tabIndex >= 0 && element.getClientRects().length);
+}
+
+function focusModalField(modal) {
+    const controls = modalFocusable(modal);
+    const target = controls.find((element) => element.matches('[aria-invalid=true]'))
+        || controls.find((element) => element.matches('input:not([type=file]),select,textarea,[contenteditable=true],[data-select-trigger]')) || controls[0];
+    target?.focus({ preventScroll: true });
+}
+
+function syncEditorToolbar(editor) {
+    editor.closest('.rich-editor')?.querySelectorAll('[data-editor-command][aria-pressed]').forEach((button) => {
+        let active = false;
+        try { active = document.queryCommandState(button.dataset.editorCommand); } catch { /* Keep unsupported commands neutral. */ }
+        button.setAttribute('aria-pressed', String(active));
+        button.classList.toggle('is-active', active);
+    });
+}
+
+document.addEventListener('mousedown', (event) => {
+    if (event.target.closest('[data-editor-command]')) event.preventDefault();
+});
+document.addEventListener('selectionchange', () => {
+    const anchor = document.getSelection()?.anchorNode;
+    const element = anchor?.nodeType === 1 ? anchor : anchor?.parentElement;
+    const editor = element?.closest('[data-editor-for]');
+    if (editor) syncEditorToolbar(editor);
+});
+
+document.addEventListener('keydown', (event) => {
+    const filePicker = event.target.closest('label[for][role=button]');
+    if (filePicker && ['Enter', ' '].includes(event.key)) {
+        event.preventDefault();
+        document.getElementById(filePicker.htmlFor)?.click();
+        return;
+    }
+    const modal = document.querySelector('[data-modal].open');
+    if (!modal) return;
+    if (event.key === 'Escape') {
+        event.preventDefault();
+        closeModal(modal);
+    }
+    if (event.key === 'Tab') {
+        const controls = modalFocusable(modal);
+        const target = event.shiftKey ? controls.at(-1) : controls[0];
+        if (!modal.contains(document.activeElement) || document.activeElement === (event.shiftKey ? controls[0] : controls.at(-1))) {
+            event.preventDefault();
+            target?.focus();
+        }
+    }
+});
 
 function keepModalOpen(modal) {
     if (!modal) return;
     modal.classList.remove('is-attention');
     window.requestAnimationFrame(() => modal.classList.add('is-attention'));
-    modal.querySelector('.modal')?.focus({ preventScroll: true });
+    focusModalField(modal);
+}
+
+function resetAccountForm() {
+    const form = document.getElementById('account-form');
+    if (!form) return;
+    form.reset();
+    form.action = form.dataset.createUrl;
+    form.dataset.draftContext = 'new-account';
+    form.querySelector('[data-method-input]').value = 'POST';
+    ['account_id', 'name', 'email', 'password', 'password_confirmation'].forEach((name) => { form.elements[name].value = ''; });
+    form.elements.role.value = 'copywriter';
+    form.querySelector('[name=is_active][type=checkbox]').checked = true;
+    form.querySelectorAll('input[type=password]').forEach((input) => { input.required = true; });
+    form.querySelector('[data-password-optional]').hidden = true;
+    form.querySelector('[data-account-password-help]').textContent = 'Password awal minimal 10 karakter, berisi huruf dan angka.';
+    form.querySelector('.account-form-errors')?.remove();
+    document.getElementById('account-modal-title').textContent = 'Tambah akun';
+}
+
+function fillAccountForm(payload) {
+    const form = document.getElementById('account-form');
+    resetAccountForm();
+    form.action = payload.update_url;
+    form.dataset.draftContext = `account-${payload.id}`;
+    form.querySelector('[data-method-input]').value = 'PUT';
+    form.elements.account_id.value = payload.id;
+    ['name', 'email', 'role'].forEach((name) => { form.elements[name].value = payload[name]; });
+    form.querySelector('[name=is_active][type=checkbox]').checked = Boolean(payload.is_active);
+    form.querySelectorAll('input[type=password]').forEach((input) => { input.required = false; });
+    form.querySelector('[data-password-optional]').hidden = false;
+    form.querySelector('[data-account-password-help]').textContent = 'Kosongkan kedua kolom untuk mempertahankan password. Password baru mengakhiri sesi login akun ini.';
+    document.getElementById('account-modal-title').textContent = 'Edit akun';
 }
 
 function resetBrandForm() {
@@ -88,6 +191,7 @@ function resetBrandForm() {
     form.reset();
     form.action = form.dataset.createUrl || form.action;
     form.querySelector('[data-method-input]').value = 'POST';
+    form.querySelector('[name=name]').value = '';
     document.getElementById('brand-modal-title').textContent = 'Tambah brand';
     const preview = form.querySelector('[data-upload-preview]');
     preview.src = '';
@@ -128,11 +232,14 @@ function resetContentForm() {
     form.reset();
     form.action = createUrl;
     form.querySelector('[data-method-input]').value = 'POST';
+    ['headline', 'document_link', 'new_type'].forEach((name) => { form.elements[name].value = ''; });
+    form.elements.posting_date.value = form.dataset.defaultDate;
     form.querySelectorAll('[data-editor-for]').forEach((editor) => { editor.innerHTML = ''; });
     setTimePickerValue(form, '18:30');
     form.querySelector('[data-content-type-select]').value = 'carousel';
     toggleNewContentType(form);
     form.querySelector('[name="platforms[instagram]"][type=checkbox]').checked = true;
+    form.querySelector('[name="platforms[tiktok]"][type=checkbox]').checked = false;
     form.querySelector('[data-existing-images]').innerHTML = '';
     form.querySelector('[data-existing-media-section]').hidden = true;
     form.querySelector('[data-media-edit-help]').hidden = true;
@@ -154,8 +261,9 @@ function fillContentForm(payload) {
     });
     setTimePickerValue(form, payload.posting_time || '');
     toggleNewContentType(form);
-    form.querySelector('[name="platforms[instagram]"][type=checkbox]').checked = Boolean(payload.platforms.instagram);
-    form.querySelector('[name="platforms[tiktok]"][type=checkbox]').checked = Boolean(payload.platforms.tiktok);
+    for (const [platform, enabled] of Object.entries(plannerPlatforms(payload.platforms))) {
+        form.querySelector(`[name="platforms[${platform}]"][type=checkbox]`).checked = enabled;
+    }
     form.querySelector('[data-editor-for=detail_html]').innerHTML = payload.detail_html || '';
     form.querySelector('[data-editor-for=note_html]').innerHTML = payload.note_html || '';
     form.querySelector('[data-existing-images]').innerHTML = (payload.images || []).map((image) => `
@@ -247,9 +355,9 @@ function toggleNewContentType(form) {
 }
 
 function escapeHtml(value) {
-    const element = document.createElement('div');
-    element.textContent = value || '';
-    return element.innerHTML;
+    return String(value ?? '').replace(/[&<>"']/g, (character) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+    }[character]));
 }
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -258,22 +366,25 @@ document.addEventListener('DOMContentLoaded', () => {
     const brandForm = document.getElementById('brand-form');
     const contentForm = document.getElementById('content-form');
     if (brandForm) {
-        brandForm.dataset.createUrl = brandForm.action;
-        brandForm.dataset.draftContext = 'new-brand';
+        brandForm.dataset.createUrl ||= brandForm.action;
+        brandForm.dataset.draftContext ||= 'new-brand';
     }
     if (contentForm) {
-        contentForm.dataset.createUrl = contentForm.action;
-        contentForm.dataset.draftContext = 'new-content';
+        contentForm.dataset.createUrl ||= contentForm.action;
+        contentForm.dataset.draftContext ||= 'new-content';
+        updateMediaCount(contentForm);
     }
     if (contentForm) toggleNewContentType(contentForm);
     if (contentForm) syncTimePicker(contentForm);
+    const recoveringModal = document.querySelector('[data-modal].open');
+    if (recoveringModal) openModal(recoveringModal.id);
 });
 
 document.addEventListener('click', async (event) => {
     const toastClose = event.target.closest('[data-toast-close]');
     if (toastClose) dismissToast(toastClose.closest('[data-toast]'));
 
-    const themeButton = event.target.closest('[data-theme]');
+    const themeButton = event.target.closest('button[data-theme]');
     if (themeButton) applyTheme(themeButton.dataset.theme);
 
     const calendarDay = event.target.closest('[data-calendar-day]');
@@ -299,6 +410,15 @@ document.addEventListener('click', async (event) => {
 
     const opener = event.target.closest('[data-open-modal]');
     if (opener) {
+        if (opener.hasAttribute('data-new-account')) {
+            const form = document.getElementById('account-form');
+            if (form?.dataset.draftContext !== 'new-account') resetAccountForm();
+        }
+        if (opener.dataset.account) {
+            const payload = JSON.parse(opener.dataset.account);
+            const form = document.getElementById('account-form');
+            if (form?.dataset.draftContext !== `account-${payload.id}`) fillAccountForm(payload);
+        }
         if (opener.hasAttribute('data-new-brand')) {
             const form = document.getElementById('brand-form');
             if (form?.dataset.draftContext !== 'new-brand') resetBrandForm();
@@ -391,12 +511,14 @@ document.addEventListener('click', async (event) => {
             if (!argument) return;
         }
         document.execCommand(editorTool.dataset.editorCommand, false, argument);
+        syncEditorToolbar(editor);
     }
 
     const copyButton = event.target.closest('[data-copy]');
     if (copyButton) {
-        await navigator.clipboard?.writeText(copyButton.dataset.copy);
-        copyButton.textContent = 'Tersalin';
+        const copied = await copyPlainText(copyButton.dataset.copy);
+        copyButton.textContent = copied ? 'Tersalin' : 'Gagal menyalin';
+        copyButton.setAttribute('aria-live', 'polite');
     }
 
     const shareButton = event.target.closest('[data-share-summary]');
@@ -406,10 +528,11 @@ document.addEventListener('click', async (event) => {
             try {
                 await navigator.share({ title: document.title, text });
                 return;
-            } catch (_) {}
+            } catch (error) { if (error.name === 'AbortError') return; }
         }
-        await navigator.clipboard?.writeText(text);
-        shareButton.textContent = 'Ringkasan tersalin';
+        const copied = await copyPlainText(text);
+        shareButton.textContent = copied ? 'Ringkasan tersalin' : 'Gagal menyalin ringkasan';
+        shareButton.setAttribute('aria-live', 'polite');
     }
 });
 
@@ -450,6 +573,8 @@ document.addEventListener('change', (event) => {
 
 document.addEventListener('submit', (event) => {
     const form = event.target;
+    if (event.defaultPrevented) return;
+    if (form.dataset.submitting === 'true') { event.preventDefault(); return; }
     if (form.dataset.confirm && !window.confirm(form.dataset.confirm)) {
         event.preventDefault();
         return;
@@ -457,5 +582,20 @@ document.addEventListener('submit', (event) => {
     syncTimePicker(form);
     form.querySelectorAll('[data-editor-for]').forEach((editor) => {
         form.querySelector(`[name="${editor.dataset.editorFor}"]`).value = editor.innerHTML.trim();
+    });
+    if (form.method.toLowerCase() === 'post') {
+        form.dataset.submitting = 'true';
+        form.setAttribute('aria-busy', 'true');
+        form.querySelectorAll('button[type=submit],button:not([type]),input[type=submit]').forEach((button) => {
+            if (!button.disabled) { button.dataset.submissionLocked = 'true'; button.disabled = true; }
+        });
+    }
+});
+
+window.addEventListener('pageshow', () => {
+    document.querySelectorAll('form[data-submitting=true]').forEach((form) => {
+        delete form.dataset.submitting;
+        form.removeAttribute('aria-busy');
+        form.querySelectorAll('[data-submission-locked]').forEach((button) => { button.disabled = false; delete button.dataset.submissionLocked; });
     });
 });

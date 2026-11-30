@@ -15,7 +15,11 @@ IMM Content Planner adalah aplikasi internal berbasis Laravel untuk mengelola wo
 ## Fitur Utama
 
 - Autentikasi berbasis session dengan reset password.
-- Pemisahan data berdasarkan pemilik brand.
+- Workspace bersama: seluruh akun aktif melihat semua brand dan konten, dengan tindakan tulis dibatasi peran.
+- Tab Pengaturan untuk manajemen akun Super Admin, Copywriter, PIC Konten, dan Uploader.
+- Dashboard dengan tab Ringkasan, Brand, Kalender, Upload Konten, My Drive, dan Pengaturan.
+- Upload Konten memilih brand, bulan, dan konten dari planner; PIC cukup menambahkan file final dan caption.
+- My Drive menampilkan hasil unggahan, dengan galeri gambar/video inline, caption siap salin, jadwal publish, dan unduhan file asli/ZIP sesuai peran.
 - CRUD brand beserta logo.
 - Grid workspace brand responsif hingga empat kolom pada desktop.
 - Kalender bulanan interaktif dengan daftar jadwal pada tanggal yang dipilih.
@@ -43,7 +47,7 @@ IMM Content Planner adalah aplikasi internal berbasis Laravel untuk mengelola wo
 
 | Bagian | Teknologi |
 |---|---|
-| Backend | PHP 8.3+, Laravel 13 |
+| Backend | PHP 8.4.1+ (lockfile saat ini), Laravel 13 |
 | Frontend | Blade, vanilla JavaScript, CSS |
 | Build tool | Vite 8 |
 | Database | SQLite atau MySQL |
@@ -54,7 +58,7 @@ IMM Content Planner adalah aplikasi internal berbasis Laravel untuk mengelola wo
 
 ## Persyaratan
 
-- PHP `8.3` atau lebih baru.
+- PHP `8.4.1` atau lebih baru untuk lockfile saat ini.
 - Composer `2`.
 - Node.js `20` atau lebih baru.
 - npm.
@@ -165,7 +169,7 @@ Email    : admin@imm.local
 Password : password
 ```
 
-Jangan gunakan kredensial fallback tersebut pada production. Registration sengaja dinonaktifkan, sehingga akun pengguna perlu dibuat melalui seeder, database administration, atau proses provisioning internal.
+Jangan gunakan kredensial fallback tersebut pada production. Registration sengaja dinonaktifkan. Setelah login sebagai Super Admin, buat akun anggota melalui tab Pengaturan.
 
 ## Konfigurasi Cloudflare R2
 
@@ -203,7 +207,7 @@ R2_THROW_EXCEPTIONS=true
 Pada private mode:
 
 - File tidak membutuhkan public bucket.
-- Laravel memeriksa autentikasi dan kepemilikan sebelum men-stream media.
+- Laravel memeriksa autentikasi akun aktif sebelum men-stream media; seluruh anggota dapat melihat media workspace bersama.
 - URL media menggunakan route aplikasi.
 - Browser menggunakan ETag dan cache immutable untuk mencegah transfer berulang.
 - `php artisan storage:link` tidak diperlukan.
@@ -264,8 +268,9 @@ Tipe bawaan setiap brand adalah:
 - Carousel
 - Reels
 - Single post
+- Story
 
-Pilih **+ Tambah tipe baru** pada field tipe konten untuk membuat pilihan seperti `Story`, `Live`, atau `UGC Video`. Tipe tersebut:
+Pilih **+ Tambah tipe baru** pada field tipe konten untuk membuat pilihan seperti `Live` atau `UGC Video`. Tipe tersebut:
 
 - Disimpan di tabel `content_types`.
 - Tersedia kembali pada brand yang sama.
@@ -294,7 +299,7 @@ PDF dibuat server-side menggunakan Dompdf. Dokumen memuat identitas brand, jadwa
 | Tabel | Fungsi |
 |---|---|
 | `users` | Akun pengguna dan status aktif |
-| `brands` | Workspace brand milik pengguna |
+| `brands` | Workspace brand bersama, dengan metadata akun pembuat |
 | `content_types` | Katalog tipe konten per brand |
 | `content_plans` | Jadwal, platform, detail, dan status konten |
 | `content_images` | Metadata dan object key gambar |
@@ -320,7 +325,7 @@ app/
 ├── Http/Controllers/       Controller autentikasi, brand, konten, dan media
 ├── Http/Requests/          Validasi request
 ├── Models/                 Model Eloquent
-├── Policies/               Otorisasi berdasarkan kepemilikan
+├── Policies/               Otorisasi berdasarkan peran akun
 └── Services/               Sanitasi rich text, penyimpanan media, dan renderer PDF
 
 database/
@@ -361,7 +366,7 @@ Seluruh route workspace, konten, dan media membutuhkan pengguna aktif dan teraut
 
 - CSRF protection aktif untuk seluruh form.
 - Password disimpan menggunakan hashing Laravel.
-- Policies membatasi akses brand dan konten berdasarkan pemilik.
+- Policies membatasi tindakan berdasarkan peran: Super Admin mengelola semuanya, Copywriter membuat/mengedit planner, PIC Konten mengubah centang selesai dan menyiapkan materi Drive; Uploader mengunduh paket siap publish. Semua anggota aktif dapat melihat seluruh planner dan preview Drive.
 - Media private hanya dapat diakses melalui route terotorisasi.
 - Rich text disanitasi sebelum disimpan.
 - Upload dibatasi ke JPG, JPEG, PNG, dan WebP.
@@ -423,6 +428,8 @@ npm run build
 ```
 
 ## Deployment Checklist
+
+Untuk alur file final, kebutuhan storage privat, batas upload, dan akses akun, lihat [panduan My Drive](docs/my-drive.md).
 
 1. Set `APP_ENV=production`, `APP_DEBUG=false`, dan `APP_URL`.
 2. Gunakan kredensial database production.
@@ -512,13 +519,13 @@ php artisan storage:link
 
 ### Login seed tidak bekerja
 
-Jalankan ulang:
+Jika akun awal belum pernah dibuat, jalankan:
 
 ```bash
 php artisan db:seed --class=ContentPlannerSeeder
 ```
 
-Seeder menggunakan `updateOrCreate`, sehingga akun dengan email yang sama akan diperbarui.
+Seeder menggunakan `firstOrCreate`, sehingga menjalankan seeder lagi tidak mengganti password, nama, peran, atau status akun yang sudah ada. Untuk mengubah akun gunakan tab Pengaturan sebagai Super Admin.
 
 ### Reset password tidak mengirim email
 
@@ -553,3 +560,10 @@ sudo systemctl start scp-cd.service
 Unit systemd dan skrip host ada di `deployment/`. Salinan aktif skrip ada di
 `/usr/local/lib/scp-cd/deploy.sh`. Nginx mengambil upstream situs ini dari
 `/etc/scp-cd/upstream.conf` dan bergantian memakai port loopback 3251 dan 3252.
+## Environment lokal
+
+Fitur aktif tetap memakai alur Ringkasan, Brand, Kalender, dan editor konten. Cara menjalankan server serta daftar verifikasi backend tersedia di [docs/local-environment.md](docs/local-environment.md).
+
+## My Drive — materi siap publish
+
+Folder brand otomatis, subfolder bulan/campaign, paket file asli + thumbnail + caption, urutan slide, preview, dan unduhan ZIP. PIC menyiapkan paket; Uploader menerima paket siap publish. Lihat [panduan My Drive](docs/my-drive.md) untuk hak akses, batas upload, dan penyimpanan privat.

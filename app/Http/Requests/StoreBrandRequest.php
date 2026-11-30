@@ -2,13 +2,24 @@
 
 namespace App\Http\Requests;
 
-use Illuminate\Foundation\Http\FormRequest;
+use App\Models\Brand;
 
-class StoreBrandRequest extends FormRequest
+class StoreBrandRequest extends PlannerFormRequest
 {
+    protected function prepareForValidation(): void
+    {
+        $this->merge(['form_kind' => 'brand']);
+        if (is_string($this->input('name'))) {
+            $this->merge(['name' => trim($this->input('name'))]);
+        }
+        if ($this->route('brand')) {
+            $this->merge(['brand_id' => $this->route('brand')->id, '_method' => 'PUT']);
+        }
+    }
+
     public function authorize(): bool
     {
-        return true;
+        return $this->user()?->can('create', Brand::class) ?? false;
     }
 
     public function rules(): array

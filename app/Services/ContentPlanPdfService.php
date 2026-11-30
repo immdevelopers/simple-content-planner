@@ -25,7 +25,7 @@ class ContentPlanPdfService
         $dompdf = new Dompdf($options);
         $dompdf->loadHtml(view('contents.pdf', [
             'contentPlan' => $contentPlan,
-            'logoDataUri' => $this->localImageDataUri(public_path('images/IMM.png')),
+            'logoDataUri' => $this->localImageDataUri(public_path('images/imm-logo-on-light.png')),
             'brandLogoDataUri' => $this->brandLogoDataUri($contentPlan),
             'pdfImages' => $contentPlan->images
                 ->map(fn (ContentImage $image): array => [
@@ -97,6 +97,7 @@ class ContentPlanPdfService
         return match (strtolower(pathinfo($path, PATHINFO_EXTENSION))) {
             'jpg', 'jpeg' => 'image/jpeg',
             'webp' => 'image/webp',
+            'svg' => 'image/svg+xml',
             default => 'image/png',
         };
     }

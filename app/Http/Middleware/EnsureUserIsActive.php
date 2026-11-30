@@ -11,13 +11,17 @@ class EnsureUserIsActive
 {
     public function handle(Request $request, Closure $next): Response
     {
-        if ($request->user()?->is_active) {
+        if ($request->user()?->canViewPlanner()) {
             return $next($request);
         }
 
         Auth::guard('web')->logout();
         $request->session()->invalidate();
         $request->session()->regenerateToken();
+
+        if ($request->expectsJson()) {
+            return response()->json(['message' => 'Akun Anda tidak aktif. Hubungi administrator dan login kembali.'], 403);
+        }
 
         return redirect()->route('login')->withErrors([
             'email' => 'Akun Anda tidak aktif. Hubungi administrator.',

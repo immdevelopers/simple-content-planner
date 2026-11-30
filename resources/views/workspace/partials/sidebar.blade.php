@@ -4,7 +4,7 @@
 @endphp
 <aside class="side">
     <div class="side-brand">
-        <a class="btn" href="{{ route('brands.index') }}">
+        <a class="btn" href="{{ route('brands.index', ['tab' => 'brand']) }}">
             <span class="icon"><svg><use href="#i-arrow-left"/></svg></span>Semua brand
         </a>
         <div class="brand-main side-brand-main">

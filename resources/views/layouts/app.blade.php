@@ -11,7 +11,11 @@
     <script>document.documentElement.dataset.theme = localStorage.getItem('imm-theme') || 'dark';</script>
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
-<body>
+<body class="studio-page">
+    <div class="studio-atmosphere" aria-hidden="true">
+        <span class="studio-atmosphere-plane"></span>
+        <span class="studio-atmosphere-glow"></span>
+    </div>
     <x-icons />
     @if (session('success') || session('status') || $errors->any())
         <div class="flash-stack" aria-live="polite" aria-atomic="false">

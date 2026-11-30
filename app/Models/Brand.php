@@ -32,6 +32,16 @@ class Brand extends Model
         return $this->hasMany(ContentPlan::class);
     }
 
+    public function driveFolders(): HasMany
+    {
+        return $this->hasMany(DriveFolder::class);
+    }
+
+    public function drivePackages(): HasMany
+    {
+        return $this->hasMany(DrivePackage::class);
+    }
+
     public function contentTypes(): HasMany
     {
         return $this->hasMany(ContentType::class)

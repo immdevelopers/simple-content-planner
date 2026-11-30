@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\ContentPlan;
 use App\Services\ContentPlanPdfService;
+use App\Services\RichTextSanitizer;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
@@ -18,6 +19,19 @@ class ContentPlanPreviewController extends Controller
         $contentPlan->load('brand.contentTypes', 'images');
 
         return view('contents.preview', compact('contentPlan'));
+    }
+
+    public function detail(ContentPlan $contentPlan, RichTextSanitizer $sanitizer): Response
+    {
+        $this->authorize('view', $contentPlan);
+        $contentPlan->load('brand.contentTypes', 'images');
+        $detailHtml = $sanitizer->sanitize($contentPlan->detail_html);
+        $noteHtml = $sanitizer->sanitize($contentPlan->note_html);
+        $documentUrl = preg_match('#^https?://#i', (string) $contentPlan->document_link)
+            ? $contentPlan->document_link : null;
+
+        return response()->view('contents.partials.calendar-detail', compact('contentPlan', 'detailHtml', 'noteHtml', 'documentUrl'))
+            ->header('Cache-Control', 'private, no-store, max-age=0');
     }
 
     public function previewPdf(ContentPlan $contentPlan, ContentPlanPdfService $pdfService): Response

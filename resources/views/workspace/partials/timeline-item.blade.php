@@ -32,12 +32,13 @@
                     @if ($platforms['instagram']) <span class="platform-logo" title="Instagram"><svg><use href="#i-instagram"/></svg></span> @endif
                     @if ($platforms['tiktok']) <span class="platform-logo" title="TikTok"><svg><use href="#i-tiktok"/></svg></span> @endif
                 </div>
-                <form method="POST" action="{{ route('contents.toggle-made', $plan) }}">
+                @can('toggleStatus',$plan)<form method="POST" action="{{ route('contents.toggle-made', $plan) }}">
                     @csrf @method('PATCH')
+                    <input type="hidden" name="is_made" value="{{ $plan->is_made ? '0' : '1' }}">
                     <button class="status-toggle {{ $plan->is_made ? 'active' : '' }}" type="submit">
                         <span class="icon"><svg><use href="#i-check"/></svg></span>Dibuat
                     </button>
-                </form>
+                </form>@else<span class="badge {{ $plan->is_made ? 'done' : '' }}">{{ $plan->is_made ? 'Sudah dibuat' : 'Belum dibuat' }}</span>@endcan
             </div>
         </div>
         @if ($plan->detail_html)<div class="detail rich-content">{!! $plan->detail_html !!}</div>@endif
@@ -50,13 +51,13 @@
         @endif
         <div class="card-actions">
             <a class="btn preview-btn" href="{{ route('contents.preview', $plan) }}"><span class="icon"><svg><use href="#i-eye"/></svg></span>Preview</a>
-            <button class="btn" type="button" data-open-modal="content-modal" data-content="{{ json_encode($payload) }}">
+            @can('update',$plan)<button class="btn" type="button" data-open-modal="content-modal" data-content="{{ json_encode($payload) }}">
                 <span class="icon"><svg><use href="#i-edit"/></svg></span>Edit
-            </button>
-            <form method="POST" action="{{ route('contents.destroy', $plan) }}" data-confirm="Hapus konten ini?">
+            </button>@endcan
+            @can('delete',$plan)<form method="POST" action="{{ route('contents.destroy', $plan) }}" data-confirm="Hapus konten ini?">
                 @csrf @method('DELETE')
                 <button class="btn danger" type="submit"><span class="icon"><svg><use href="#i-trash"/></svg></span>Hapus</button>
-            </form>
+            </form>@endcan
         </div>
     </article>
 </div>

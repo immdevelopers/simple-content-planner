@@ -6,17 +6,18 @@
         @php
             $typeIcon = match ($plan->type) {
                 'single' => 'single-post',
-                'carousel', 'reels' => $plan->type,
+                'carousel', 'reels', 'story' => $plan->type,
                 default => 'note',
             };
         @endphp
         <span class="feed-type-icon"><svg><use href="#i-{{ $typeIcon }}"/></svg></span>
-        <form method="POST" action="{{ route('contents.toggle-made', $plan) }}">
+        @can('toggleStatus',$plan)<form method="POST" action="{{ route('contents.toggle-made', $plan) }}">
             @csrf @method('PATCH')
+            <input type="hidden" name="is_made" value="{{ $plan->is_made ? '0' : '1' }}">
             <button class="feed-check-toggle {{ $plan->is_made ? 'active' : '' }}" type="submit" aria-label="Ubah status dibuat">
                 <svg><use href="#i-check"/></svg>
             </button>
-        </form>
+        </form>@else<span class="badge {{ $plan->is_made ? 'done' : '' }}">{{ $plan->is_made ? 'Sudah dibuat' : 'Belum dibuat' }}</span>@endcan
     </div>
     <a class="feed-eye" href="{{ route('contents.preview', $plan) }}" aria-label="Preview {{ $plan->headline }}">
         <span class="feed-preview-button">

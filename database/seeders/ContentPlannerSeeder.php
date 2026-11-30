@@ -13,13 +13,14 @@ class ContentPlannerSeeder extends Seeder
 {
     public function run(): void
     {
-        $user = User::query()->updateOrCreate(
+        $user = User::query()->firstOrCreate(
             ['email' => env('CONTENT_PLANNER_ADMIN_EMAIL') ?: 'admin@imm.local'],
             [
                 'name' => env('CONTENT_PLANNER_ADMIN_NAME') ?: 'IMM Local Admin',
                 'password' => Hash::make(env('CONTENT_PLANNER_ADMIN_PASSWORD') ?: 'password'),
                 'email_verified_at' => now(),
                 'is_active' => true,
+                'role' => 'super_admin',
             ],
         );
 

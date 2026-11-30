@@ -4,10 +4,9 @@ namespace App\Http\Requests;
 
 use App\Models\Brand;
 use App\Models\ContentPlan;
-use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Validator;
 
-class StoreContentPlanRequest extends FormRequest
+class StoreContentPlanRequest extends PlannerFormRequest
 {
     public function authorize(): bool
     {
@@ -17,7 +16,7 @@ class StoreContentPlanRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'posting_date' => ['required', 'date'],
+            'posting_date' => ['required', 'date_format:Y-m-d', 'after_or_equal:2000-01-01', 'before_or_equal:2100-12-31'],
             'posting_time' => ['nullable', 'date_format:H:i'],
             'type' => ['required', 'string', 'max:30'],
             'new_type' => ['nullable', 'required_if:type,__new', 'string', 'max:60'],
@@ -27,7 +26,8 @@ class StoreContentPlanRequest extends FormRequest
             'headline' => ['required', 'string', 'max:255'],
             'detail_html' => ['nullable', 'string'],
             'note_html' => ['nullable', 'string'],
-            'document_link' => ['nullable', 'url', 'max:2048'],
+            'document_link' => ['nullable', 'url:http,https', 'max:2048'],
+            'retain_images' => ['prohibited'],
             'images' => ['nullable', 'array', 'max:12'],
             'images.*' => ['image', 'mimes:jpg,jpeg,png,webp', 'max:5120', 'dimensions:max_width=6000,max_height=6000'],
         ];
@@ -36,6 +36,9 @@ class StoreContentPlanRequest extends FormRequest
     public function withValidator(Validator $validator): void
     {
         $validator->after(function (Validator $validator): void {
+            if ($validator->errors()->isNotEmpty()) {
+                return;
+            }
             if (! $this->boolean('platforms.instagram') && ! $this->boolean('platforms.tiktok')) {
                 $validator->errors()->add('platforms', 'Pilih setidaknya satu platform.');
             }
@@ -58,6 +61,8 @@ class StoreContentPlanRequest extends FormRequest
     {
         return [
             'posting_date.required' => 'Tanggal posting wajib diisi.',
+            'posting_date.after_or_equal' => 'Tanggal posting harus antara tahun 2000 dan 2100.',
+            'posting_date.before_or_equal' => 'Tanggal posting harus antara tahun 2000 dan 2100.',
             'posting_time.date_format' => 'Jam posting harus menggunakan format HH:MM.',
             'new_type.required_if' => 'Nama tipe konten baru wajib diisi.',
             'new_type.max' => 'Nama tipe konten maksimal 60 karakter.',
@@ -73,15 +78,16 @@ class StoreContentPlanRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
+        $this->merge(['form_kind' => 'content']);
         $platforms = $this->input('platforms', []);
         $this->merge([
-            'type' => trim((string) $this->input('type')),
-            'new_type' => trim((string) $this->input('new_type')),
-            'platforms' => [
-                'instagram' => filter_var($platforms['instagram'] ?? false, FILTER_VALIDATE_BOOL),
-                'tiktok' => filter_var($platforms['tiktok'] ?? false, FILTER_VALIDATE_BOOL),
-            ],
+            'type' => is_string($this->input('type')) ? trim($this->input('type')) : $this->input('type'),
+            'new_type' => is_string($this->input('new_type')) ? trim($this->input('new_type')) : $this->input('new_type'),
+            'platforms' => is_array($platforms) ? array_replace(['instagram' => false, 'tiktok' => false], $platforms) : $platforms,
         ]);
+        if ($this->route('contentPlan') instanceof ContentPlan) {
+            $this->merge(['content_plan_id' => $this->route('contentPlan')->id, '_method' => 'PUT']);
+        }
     }
 
     private function contentBrand(): ?Brand

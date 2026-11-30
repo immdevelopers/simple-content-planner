@@ -1,0 +1,108 @@
+/* Brand identity is carried by its logo and name, on shared neutral surfaces. */
+.studio-page .studio-shell .dashboard-panel .overview-calendar {
+    --planner-fill:var(--calendar-control);--planner-ink:var(--s-ink);
+    --planner-muted:var(--s-muted);--planner-pill:color-mix(in srgb,var(--s-accent) 13%,transparent);
+}
+html[data-theme=light] .studio-page .studio-shell .dashboard-panel .overview-calendar {
+    --planner-fill:var(--calendar-control);--planner-ink:var(--s-ink);
+    --planner-muted:var(--s-muted);--planner-pill:color-mix(in srgb,var(--s-accent) 13%,transparent);
+}
+.studio-page :is(.overview-event-avatar,.calendar-popup-avatar,.overview-brand-avatar) {background:var(--s-well);color:var(--s-ink)}
+.overview-brand-avatar {display:inline-grid;place-items:center;flex:0 0 18px;width:18px;height:18px;border-radius:50%;overflow:hidden;font-size:8px;font-weight:600}
+.overview-brand-avatar img {display:block;width:100%;height:100%;object-fit:contain}
+.overview-brand-label {gap:6px}
+.studio-page .studio-shell .dashboard-panel .overview-calendar :is(.overview-agenda-card,.overview-mini-plan) {background:var(--calendar-control);color:var(--s-ink)}
+.studio-page .studio-shell .dashboard-panel .overview-calendar :is(.overview-agenda-time,.overview-agenda-time small,.overview-brand-label,.overview-agenda-content>span:last-child,.overview-mini-date,.overview-mini-date small,.overview-mini-plan>span:last-child>small) {color:var(--s-muted)}
+
+/* Warm dark glass: bright text, clear controls, and separated surface levels. */
+html:not([data-theme=light]) body.studio-page {
+    --s-ink:#fff6ed;--s-feature-ink:#fff5e8;--s-pending-ink:#fff4e7;
+    --s-muted:#d4c7bb;--s-soft:#bcae9f;--s-border:#c0a68d52;
+    --s-card:#3a2e25c9;--s-card-strong:#2b221c;--s-well:#4c3d32;
+    --s-accent:#d8b491;--s-on-accent:#24190f;--s-today:#574230c9;
+    --panel:#2b221ce8;--control:#4c3c30;--ink:var(--s-ink);--muted:var(--s-muted);--soft:var(--s-soft);--line:var(--s-border);
+}
+html:not([data-theme=light]) .studio-page .studio-shell {background:#1b1511b8}
+html:not([data-theme=light]) .studio-page .studio-widget {background:linear-gradient(135deg,#b3957921,transparent 65%),var(--s-card)}
+html:not([data-theme=light]) .studio-page .studio-spotlight {background:linear-gradient(135deg,#765035c9,#32241ad9)}
+html:not([data-theme=light]) .studio-page .studio-pending {background:linear-gradient(135deg,#20160fdb,#463022c9)}
+html:not([data-theme=light]) .studio-page .studio-today {background:#4b392bc9}
+html:not([data-theme=light]) .studio-page .studio-spotlight-link:hover {color:#ffe4c7}
+html:not([data-theme=light]) .studio-page .studio-widget-action {background:#594332;color:#f5e4d3;border-color:#ac8d7059}
+html:not([data-theme=light]) .studio-page .studio-shell .dashboard-tab {color:#e3d3c5}
+html:not([data-theme=light]) .studio-page .studio-shell .dashboard-tab[aria-selected=true] {background:#ead7c2;color:#281c13}
+html:not([data-theme=light]) .studio-page .studio-account-actions .theme-option {color:#e3d3c5}
+html:not([data-theme=light]) .studio-page .studio-account-actions .theme-option.active {background:#ead7c2;color:#281c13}
+html:not([data-theme=light]) .studio-page .studio-shell .dashboard-panel .brand-card {background:#3c3026d9}
+html:not([data-theme=light]) .studio-page .studio-shell .dashboard-panel .add-card {background:#48362ac2;color:#e4d2c0}
+html:not([data-theme=light]) .studio-page .studio-shell .dashboard-panel .brand-card .icon-only {background:#584333;color:#f7e8db}
+html:not([data-theme=light]) .studio-page .studio-shell .dashboard-panel .brand-open-btn:hover {background:#d8b491;color:#24190f}
+
+/* Calendar cards remain dark, with a clearly visible gap around every date. */
+html:not([data-theme=light]) .studio-page .studio-shell .dashboard-panel .overview-calendar {
+    --calendar-control:#49392e;--calendar-date-card:#46382ee8;--calendar-date-outside:#302821e6;
+    --calendar-date-selected:#604833;--calendar-date-gap:#100d0bc9;
+    --holiday-ink:#ffd4bc;--holiday-day:#5b3c30;--holiday-mini:#654431;
+    --ov-border:#c1a88f45;background:#241c16c9;
+}
+html:not([data-theme=light]) .studio-page .studio-shell .overview-calendar .overview-inspector {background:#30251cd1}
+html:not([data-theme=light]) .studio-page .studio-shell .overview-calendar .next-month-calendar {background:#48372bcc}
+html:not([data-theme=light]) .studio-page .studio-shell .overview-calendar .next-month-outside {opacity:1;color:#bdae9e}
+html:not([data-theme=light]) .studio-page .studio-shell .overview-calendar :is(.overview-search,.overview-status select,.overview-brand-chip,.overview-icon-button,.overview-today,.overview-period-picker) {background:var(--calendar-control);color:#f6e8dc}
+html:not([data-theme=light]) .studio-page .studio-shell .overview-calendar .overview-search input::placeholder {color:#d3c0ae;opacity:1}
+html:not([data-theme=light]) .studio-page .studio-shell .overview-calendar .overview-brand-chip.is-active {background:#e5ceb5;color:#251a10}
+html:not([data-theme=light]) .studio-page .studio-shell .overview-calendar .overview-view-switch button {color:#e4d0bd}
+html:not([data-theme=light]) .studio-page .studio-shell .overview-calendar .overview-view-switch button.is-active {background:#e5ceb5;color:#251a10}
+html:not([data-theme=light]) .studio-page .studio-shell .overview-calendar[data-calendar-view=month] .overview-day-select {color:#fff4e8;border-bottom-color:#dfc6ad85}
+html:not([data-theme=light]) .studio-page .studio-shell .overview-calendar[data-calendar-view=month] .overview-day-select::before,
+html:not([data-theme=light]) .studio-page .studio-shell .overview-calendar[data-calendar-view=month] .overview-day-select::after {background:#dec4aa}
+html:not([data-theme=light]) .studio-page .studio-shell .overview-calendar[data-calendar-view=month] .overview-day:is(.is-sunday,.is-holiday) .overview-day-select {color:var(--holiday-ink)}
+html:not([data-theme=light]) .studio-page .studio-shell .overview-calendar[data-calendar-view=month] .overview-day.is-outside .overview-day-select {opacity:1;color:#cbb9a7}
+html:not([data-theme=light]) .studio-page .studio-shell .overview-calendar[data-calendar-view=month] .overview-day.is-outside .overview-event {opacity:1}
+html:not([data-theme=light]) .studio-page .studio-shell .overview-calendar[data-calendar-view=month] .overview-event {border-bottom-color:#d8c0a82b}
+html:not([data-theme=light]) .studio-page .studio-shell .overview-calendar[data-calendar-view=month] .overview-event:last-of-type {border-bottom-color:transparent}
+html:not([data-theme=light]) .studio-page .studio-shell .overview-calendar[data-calendar-view=month] .overview-event-type {color:#fff3e5}
+html:not([data-theme=light]) .studio-page .studio-shell .overview-calendar[data-calendar-view=month] .overview-event-headline {color:#e8dbcf}
+html:not([data-theme=light]) .studio-page .studio-shell .overview-calendar[data-calendar-view=month] .overview-day.is-outside :is(.overview-event-type,.overview-event-headline) {color:#cbb9a7}
+html:not([data-theme=light]) .studio-page .studio-shell .overview-calendar[data-calendar-view=month] .overview-event-divider {opacity:1;color:#c9b39e}
+html:not([data-theme=light]) .studio-page .studio-shell .overview-calendar[data-calendar-view=month] .overview-event-avatar {box-shadow:0 0 0 1px #d3b59670}
+html:not([data-theme=light]) .studio-page .studio-shell .overview-calendar[data-calendar-view=month] .overview-more {color:#ffead4}
+html:not([data-theme=light]) .studio-page .studio-shell .overview-calendar :is(.overview-detail-card,.overview-agenda-card,.overview-mini-plan) {background:#49392e;color:#fff3e5}
+html:not([data-theme=light]) .studio-page .studio-shell .overview-calendar .overview-status-badge {background:#241a13;color:#e9d6c2}
+html:not([data-theme=light]) .studio-page .studio-shell .overview-calendar .overview-status-badge.is-made {background:#5d4733;color:#fff0db}
+
+/* Forms and production workspaces use the same readable control palette. */
+html:not([data-theme=light]) .studio-page .modal {background:#2d241ee8;color:#fff5eb}
+html:not([data-theme=light]) .studio-page .modal :is(.modal-head,.modal-foot) {background:#3b2e24e8;border-color:#bfa08445}
+html:not([data-theme=light]) .studio-page .modal :is(.modal-caption,.modal-draft-note,.field-help,.field label,.media-count,.media-picker small) {color:#dfcdbb}
+html:not([data-theme=light]) .studio-page .modal .field :is(input,select,textarea) {background:#19130f;color:#fff4e7;border-color:#a98d757a}
+html:not([data-theme=light]) .studio-page .modal input::placeholder,
+html:not([data-theme=light]) .studio-page .modal textarea::placeholder {color:#c8b6a3;opacity:1}
+html:not([data-theme=light]) .studio-page :is(.btn,.editor-tool) {background:#514032;color:#fff0e1;border-color:#a78b7273}
+html:not([data-theme=light]) .studio-page .btn.primary {background:#d8b491;color:#24190f;border-color:transparent}
+html:not([data-theme=light]) .studio-page .btn.danger {background:#63392e;color:#ffded1;border-color:#bc806666}
+html:not([data-theme=light]) .studio-page .workspace-wrap .side {background:#33281fe6}
+html:not([data-theme=light]) .studio-page .workspace-wrap .main {background:#1c1612eb}
+html:not([data-theme=light]) .studio-page .workspace-wrap .content-card {background:#3e3128ed;color:#fff4e8}
+html:not([data-theme=light]) .studio-page .workspace-wrap :is(.brand-meta,.planner-brand,.stat-label,.work-board-label,.work-board-note,.date-text,.day-name) {color:#ddc9b6}
+html:not([data-theme=light]) .studio-page .workspace-wrap .detail {color:#f3e3d4}
+html:not([data-theme=light]) .studio-page .workspace-wrap .note {background:#251c15;color:#e2cdb9}
+html:not([data-theme=light]) .studio-page .workspace-wrap .chip {background:#503d2e;color:#f5e2cf}
+html:not([data-theme=light]) .studio-page .workspace-wrap :is(.view-tab.active,.chip.active) {background:#d8b491;color:#24190f}
+html:not([data-theme=light]) .studio-page .workspace-wrap .status-toggle {background:#201710;color:#ead2b9}
+html:not([data-theme=light]) .studio-page .workspace-wrap .status-toggle.active {background:#d8b491;color:#24190f}
+html:not([data-theme=light]) .studio-page #content-modal .content-settings {background:#463427}
+html:not([data-theme=light]) .studio-page #content-modal :is(.field-help,.field label) {color:#ead6c1}
+html:not([data-theme=light]) .studio-page #content-modal .rich-editor {background:#1c140f;border-color:#a98d757a}
+html:not([data-theme=light]) .studio-page #content-modal .editor-toolbar {background:#4b3728;border-color:#a98d757a}
+html:not([data-theme=light]) .studio-page #content-modal .editor-tool {background:#69503b;color:#fff1df}
+html:not([data-theme=light]) .studio-page #content-modal .editor-area {color:#f6e8da}
+html:not([data-theme=light]) .studio-page #content-modal .editor-area:empty::before {color:#cfbba5}
+html:not([data-theme=light]) .studio-page #content-modal .media-picker {background:#493426;border-color:#d0ad8873}
+html:not([data-theme=light]) .studio-page .calendar-content-dialog {background:#30251d;color:#fff4e8}
+html:not([data-theme=light]) .studio-page .calendar-popup-summary>div {background:#4b392c}
+html:not([data-theme=light]) .studio-page :is(.calendar-dialog-footer>span,.calendar-popup-brand small,.calendar-popup-summary dt,.calendar-popup-empty,.calendar-popup-document span) {color:#dfc9b2}
+html:not([data-theme=light]) .studio-page .calendar-popup-rich {background:#1d150f;color:#f7e6d6}
+html:not([data-theme=light]) .studio-page .calendar-popup-rich a,
+html:not([data-theme=light]) .studio-page .calendar-popup-document {color:#f2c69d}
+html:not([data-theme=light]) .studio-page :is(a,button,input,select,textarea,summary):focus-visible {outline-color:#f0c49c}

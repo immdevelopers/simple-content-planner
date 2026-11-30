@@ -14,9 +14,9 @@
                 </div>
                 <div class="head-actions">
                     <x-theme-toggle />
-                    <button class="btn primary" type="button" data-open-modal="content-modal" data-new-content>
+                    @can('create',[\App\Models\ContentPlan::class,$brand])<button class="btn primary" type="button" data-open-modal="content-modal" data-new-content>
                         <span class="icon"><svg><use href="#i-plus"/></svg></span>Tambah
-                    </button>
+                    </button>@endcan
                 </div>
             </header>
             <nav class="view-tabs">
@@ -42,5 +42,5 @@
         </main>
     </div>
 </div>
-@include('workspace.partials.content-form-modal')
+@can('create', [\App\Models\ContentPlan::class, $brand]) @include('workspace.partials.content-form-modal') @endcan
 @endsection

@@ -13,6 +13,7 @@ class ContentType extends Model
         ['name' => 'Carousel', 'slug' => 'carousel', 'sort_order' => 10],
         ['name' => 'Reels', 'slug' => 'reels', 'sort_order' => 20],
         ['name' => 'Single post', 'slug' => 'single', 'sort_order' => 30],
+        ['name' => 'Story', 'slug' => 'story', 'sort_order' => 40],
     ];
 
     protected $fillable = [

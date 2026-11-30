@@ -28,7 +28,7 @@ class BrandContentPlanTest extends TestCase
         $user = User::factory()->create();
 
         $this->actingAs($user)->post(route('brands.store'), ['name' => 'Brand Saya'])
-            ->assertRedirect(route('brands.index'));
+            ->assertRedirect(route('brands.index', ['tab' => 'brand']));
         $brand = Brand::query()->firstOrFail();
 
         $this->actingAs($user)->put(route('brands.update', $brand), ['name' => 'Brand Baru'])
@@ -36,7 +36,7 @@ class BrandContentPlanTest extends TestCase
         $this->assertDatabaseHas('brands', ['id' => $brand->id, 'name' => 'Brand Baru', 'slug' => 'brand-baru']);
 
         $this->actingAs($user)->delete(route('brands.destroy', $brand))
-            ->assertRedirect(route('brands.index'));
+            ->assertRedirect(route('brands.index', ['tab' => 'brand']));
         $this->assertDatabaseMissing('brands', ['id' => $brand->id]);
     }
 
@@ -81,10 +81,10 @@ class BrandContentPlanTest extends TestCase
         CarbonImmutable::setTestNow();
     }
 
-    public function test_user_cannot_update_another_users_brand(): void
+    public function test_pic_cannot_update_brand(): void
     {
         $owner = User::factory()->create();
-        $other = User::factory()->create();
+        $other = User::factory()->create(['role' => 'pic']);
         $brand = Brand::factory()->for($owner)->create();
 
         $this->actingAs($other)->put(route('brands.update', $brand), ['name' => 'Dicuri'])
@@ -288,7 +288,7 @@ class BrandContentPlanTest extends TestCase
             'headline' => 'Konten UGC Pertama',
         ];
 
-        $this->assertSame(3, $brand->contentTypes()->where('is_default', true)->count());
+        $this->assertSame(4, $brand->contentTypes()->where('is_default', true)->count());
 
         $this->actingAs($user)
             ->post(route('contents.store', $brand), $payload)
@@ -481,13 +481,13 @@ class BrandContentPlanTest extends TestCase
         CarbonImmutable::setTestNow();
     }
 
-    public function test_content_rejects_invalid_type_no_platform_and_foreign_brand(): void
+    public function test_content_rejects_invalid_type_no_platform_and_pic_creation(): void
     {
         $user = User::factory()->create();
         $brand = Brand::factory()->for($user)->create();
         $payload = [
             'posting_date' => '2026-06-10',
-            'type' => 'story',
+            'type' => 'unknown-type',
             'platforms' => ['instagram' => false, 'tiktok' => false],
             'headline' => 'Invalid',
         ];
@@ -498,13 +498,13 @@ class BrandContentPlanTest extends TestCase
         $foreignBrand = Brand::factory()->create();
         $payload['type'] = 'single';
         $payload['platforms']['instagram'] = true;
-        $this->actingAs($user)->post(route('contents.store', $foreignBrand), $payload)->assertForbidden();
+        $this->actingAs(User::factory()->create(['role' => 'pic']))->post(route('contents.store', $foreignBrand), $payload)->assertForbidden();
     }
 
-    public function test_user_can_update_own_content_but_not_another_users_content(): void
+    public function test_admin_can_update_content_but_pic_cannot(): void
     {
         $owner = User::factory()->create();
-        $other = User::factory()->create();
+        $other = User::factory()->create(['role' => 'pic']);
         $plan = ContentPlan::factory()->for(Brand::factory()->for($owner))->create();
         $payload = [
             'posting_date' => '2026-06-15',

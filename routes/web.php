@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AccountController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\Auth\NewPasswordController;
 use App\Http\Controllers\Auth\PasswordResetLinkController;
@@ -8,6 +9,7 @@ use App\Http\Controllers\BrandWorkspaceController;
 use App\Http\Controllers\ContentPlanController;
 use App\Http\Controllers\ContentPlanPreviewController;
 use App\Http\Controllers\ContentPlanStatusController;
+use App\Http\Controllers\DriveController;
 use App\Http\Controllers\MediaController;
 use Illuminate\Support\Facades\Route;
 
@@ -23,6 +25,23 @@ Route::middleware('guest')->group(function (): void {
 Route::middleware(['auth', 'active.user'])->group(function (): void {
     Route::post('/logout', [AuthenticatedSessionController::class, 'destroy'])->name('logout');
     Route::redirect('/', '/brands');
+    Route::post('/settings/accounts', [AccountController::class, 'store'])->name('accounts.store');
+    Route::put('/settings/accounts/{account}', [AccountController::class, 'update'])->name('accounts.update');
+
+    Route::post('/drive/brands/{brand}/folders', [DriveController::class, 'storeFolder'])->name('drive.folders.store');
+    Route::get('/drive/brands/{brand}/planner-options', [DriveController::class, 'plannerOptions'])->name('drive.planner-options');
+    Route::put('/drive/folders/{driveFolder}', [DriveController::class, 'updateFolder'])->name('drive.folders.update');
+    Route::delete('/drive/folders/{driveFolder}', [DriveController::class, 'destroyFolder'])->name('drive.folders.destroy');
+    Route::post('/drive/brands/{brand}/packages', [DriveController::class, 'storePackage'])->name('drive.packages.store');
+    Route::put('/drive/packages/{drivePackage}', [DriveController::class, 'updatePackage'])->name('drive.packages.update');
+    Route::delete('/drive/packages/{drivePackage}', [DriveController::class, 'destroyPackage'])->name('drive.packages.destroy');
+    Route::patch('/drive/packages/{drivePackage}/state', [DriveController::class, 'state'])->name('drive.packages.state');
+    Route::post('/drive/packages/{drivePackage}/files', [DriveController::class, 'upload'])->name('drive.files.store');
+    Route::patch('/drive/packages/{drivePackage}/files/order', [DriveController::class, 'order'])->name('drive.files.order');
+    Route::delete('/drive/files/{driveFile}', [DriveController::class, 'destroyFile'])->name('drive.files.destroy');
+    Route::get('/drive/files/{driveFile}/preview', [DriveController::class, 'preview'])->name('drive.files.preview');
+    Route::get('/drive/files/{driveFile}/download', [DriveController::class, 'download'])->name('drive.files.download');
+    Route::get('/drive/packages/{drivePackage}/download', [DriveController::class, 'bundle'])->name('drive.packages.bundle');
 
     Route::get('/brands', [BrandController::class, 'index'])->name('brands.index');
     Route::post('/brands', [BrandController::class, 'store'])->name('brands.store');
@@ -35,6 +54,7 @@ Route::middleware(['auth', 'active.user'])->group(function (): void {
     Route::delete('/contents/{contentPlan}', [ContentPlanController::class, 'destroy'])->name('contents.destroy');
     Route::patch('/contents/{contentPlan}/toggle-made', ContentPlanStatusController::class)->name('contents.toggle-made');
     Route::get('/contents/{contentPlan}/preview', [ContentPlanPreviewController::class, 'show'])->name('contents.preview');
+    Route::get('/contents/{contentPlan}/detail', [ContentPlanPreviewController::class, 'detail'])->name('contents.detail');
     Route::get('/contents/{contentPlan}/pdf', [ContentPlanPreviewController::class, 'previewPdf'])->name('contents.pdf.preview');
     Route::get('/contents/{contentPlan}/pdf/download', [ContentPlanPreviewController::class, 'downloadPdf'])->name('contents.pdf.download');
     Route::get('/contents/{contentPlan}/print', [ContentPlanPreviewController::class, 'print'])->name('contents.print');

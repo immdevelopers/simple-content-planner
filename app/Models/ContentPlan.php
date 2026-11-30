@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\DrivePlannerSelection;
 use Database\Factories\ContentPlanFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
@@ -16,7 +17,28 @@ class ContentPlan extends Model
     /** @use HasFactory<ContentPlanFactory> */
     use HasFactory;
 
-    public const TYPES = ['carousel', 'reels', 'single'];
+    public const TYPES = ['carousel', 'reels', 'single', 'story'];
+
+    protected static function booted(): void
+    {
+        static::updated(function (self $plan): void {
+            if (! $plan->wasChanged(['headline', 'type', 'posting_date', 'posting_time', 'platforms'])) {
+                return;
+            }
+            $metadata = DrivePlannerSelection::metadata($plan);
+            if ($plan->wasChanged('type')) {
+                $metadata += ['status' => 'draft', 'ready_by' => null, 'ready_at' => null];
+            }
+            foreach ($plan->drivePackages()->get() as $package) {
+                $package->update($metadata);
+            }
+        });
+    }
+
+    public function drivePackages(): HasMany
+    {
+        return $this->hasMany(DrivePackage::class);
+    }
 
     protected $fillable = [
         'posting_date',
@@ -76,6 +98,7 @@ class ContentPlan extends Model
                 'carousel' => 'Carousel',
                 'reels' => 'Reels',
                 'single' => 'Single post',
+                'story' => 'Story',
                 default => Str::headline($this->type),
             };
         });

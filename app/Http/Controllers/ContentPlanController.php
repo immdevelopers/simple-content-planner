@@ -7,6 +7,7 @@ use App\Http\Requests\UpdateContentPlanRequest;
 use App\Models\Brand;
 use App\Models\ContentPlan;
 use App\Models\ContentType;
+use App\Services\MediaCleanupService;
 use App\Services\MediaStorageService;
 use App\Services\RichTextSanitizer;
 use Illuminate\Http\RedirectResponse;
@@ -18,6 +19,7 @@ class ContentPlanController extends Controller
     public function __construct(
         private readonly RichTextSanitizer $sanitizer,
         private readonly MediaStorageService $media,
+        private readonly MediaCleanupService $cleanup,
     ) {}
 
     public function store(StoreContentPlanRequest $request, Brand $brand): RedirectResponse
@@ -45,7 +47,7 @@ class ContentPlanController extends Controller
             }
             report($exception);
 
-            return back()->withInput()->withErrors([
+            return back()->withInput($request->except('images'))->withErrors([
                 'images' => 'Upload media gagal sehingga konten tidak disimpan. Periksa koneksi penyimpanan lalu coba lagi.',
             ]);
         }
@@ -83,6 +85,7 @@ class ContentPlanController extends Controller
                 foreach ($removedImages as $image) {
                     $image->delete();
                 }
+                $this->cleanup->queue($removedImages->pluck('file_path')->all());
 
                 foreach ($contentPlan->images->whereIn('id', $retainedIds)->values() as $sortOrder => $image) {
                     $image->update(['sort_order' => $sortOrder]);
@@ -98,17 +101,17 @@ class ContentPlanController extends Controller
             }
             report($exception);
 
-            return back()->withInput()->withErrors([
+            return back()->withInput($request->except('images'))->withErrors([
                 'images' => 'Upload media gagal sehingga perubahan konten dibatalkan. Silakan coba lagi.',
             ]);
         }
 
-        foreach ($removedImages as $image) {
-            rescue(fn () => $this->media->deleteContentImage($image), report: true);
-        }
+        $pending = $this->cleanup->flush();
 
         return redirect()->to($this->workspaceUrl($contentPlan->brand, $contentPlan))
-            ->with('success', 'Konten berhasil diperbarui.');
+            ->with($pending ? 'status' : 'success', $pending
+                ? 'Konten berhasil diperbarui. Beberapa file lama masih menunggu pembersihan.'
+                : 'Konten berhasil diperbarui.');
     }
 
     public function destroy(ContentPlan $contentPlan): RedirectResponse
@@ -119,9 +122,7 @@ class ContentPlanController extends Controller
 
         try {
             DB::transaction(function () use ($contentPlan): void {
-                foreach ($contentPlan->images as $image) {
-                    $this->media->deleteContentImage($image);
-                }
+                $this->cleanup->queue($contentPlan->images->pluck('file_path')->all());
                 $contentPlan->delete();
             });
         } catch (Throwable $exception) {
@@ -130,16 +131,20 @@ class ContentPlanController extends Controller
             return back()->withErrors(['content' => 'Konten gagal dihapus dari penyimpanan.']);
         }
 
-        return redirect()->route('brands.workspace', $brand)->with('success', 'Konten berhasil dihapus.');
+        $pending = $this->cleanup->flush();
+
+        return redirect()->route('brands.workspace', $brand)->with($pending ? 'status' : 'success', $pending
+            ? 'Konten berhasil dihapus. Beberapa file masih menunggu pembersihan.'
+            : 'Konten berhasil dihapus.');
     }
 
     private function payload(array $validated): array
     {
         return [
             'posting_date' => $validated['posting_date'],
-            'posting_time' => $validated['posting_time'] ?: null,
+            'posting_time' => $validated['posting_time'] ?? null,
             'type' => $validated['type'],
-            'platforms' => $validated['platforms'],
+            'platforms' => array_map(static fn ($enabled): bool => in_array($enabled, [true, 1, '1'], true), $validated['platforms']),
             'headline' => $validated['headline'],
             'detail_html' => $this->sanitizer->sanitize($validated['detail_html'] ?? null),
             'note_html' => $this->sanitizer->sanitize($validated['note_html'] ?? null),

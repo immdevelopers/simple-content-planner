@@ -1,0 +1,55 @@
+/* A quiet filter bar; the full brand list lives in a top-layer picker. */
+.studio-page .studio-shell .overview-calendar .overview-filters.calendar-filter-bar {align-items:center;gap:12px}
+.calendar-brand-filter {display:flex;align-items:center;flex:1;min-width:0}
+.brand-picker-trigger {display:inline-flex;align-items:center;gap:9px;max-width:280px;min-height:34px;padding:7px 11px;background:var(--calendar-control);color:var(--s-ink);border:0;border-radius:9px;font-size:12px;line-height:20px;transition:background .15s}
+.brand-picker-trigger>svg,.brand-picker-search>svg {width:17px;height:17px;flex-shrink:0;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.brand-picker-trigger>[data-brand-picker-label] {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.brand-picker-trigger .brand-picker-chevron {width:14px;height:14px;margin-left:5px;transition:transform .15s}
+.brand-picker-trigger[aria-expanded=true] .brand-picker-chevron {transform:rotate(180deg)}
+.brand-picker-count {color:var(--s-muted);font-size:11px;font-variant-numeric:tabular-nums}
+.brand-picker-trigger:is(:hover,[aria-expanded=true]) {background:color-mix(in srgb,var(--calendar-control),var(--s-accent) 12%)}
+.brand-picker-trigger.has-selection {background:#e5ceb5;color:#251a10}
+.brand-picker {position:fixed;inset:auto;margin:0;padding:0;border:0;border-radius:16px;background:#30261ff5;color:#fff3e6;box-shadow:0 18px 65px #0006,0 2px 12px #0003;backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);overflow:hidden;box-sizing:border-box}
+.brand-picker:popover-open {display:flex;flex-direction:column}
+.brand-picker-heading {padding:18px 18px 13px;flex-shrink:0}
+.brand-picker-heading strong {display:block;font-size:14px;font-weight:650}
+.brand-picker-heading>span {display:block;font-size:12px;color:#dac7b6;margin-top:5px}
+.brand-picker-search {display:flex;align-items:center;gap:8px;margin:0 12px 9px;padding:9px 11px;border-radius:9px;background:#1d1712;color:#dac7b6;flex-shrink:0}
+.brand-picker-search input {width:100%;min-width:0;padding:0;background:transparent;border:0;outline:none;color:#fff3e6;font-size:12px;line-height:20px}
+.brand-picker-search input::placeholder {color:#cbb7a4;opacity:1}
+.brand-picker-search:focus-within {box-shadow:0 0 0 2px #d8b491}
+.brand-picker-options {padding:0 8px 8px;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#a28a73 transparent}
+.brand-picker-option {display:flex;align-items:center;gap:10px;width:100%;min-height:41px;border:0;border-radius:9px;padding:8px 10px;background:transparent;color:#f3e5d8;text-align:left;font-size:12px;line-height:20px}
+.brand-picker-option[hidden],.brand-picker-empty[hidden],.brand-picker-count[hidden] {display:none}
+.brand-picker-option:hover {background:#ffffff0c}
+.brand-picker-option.is-active {background:#b28f6f26;color:#ffead4}
+.brand-picker-option-name {flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.brand-picker-option .overview-brand-avatar,.brand-picker-all-icon {width:24px;height:24px;flex:0 0 24px;display:grid;place-items:center;border-radius:50%;background:#594735;color:#fff3e6;font-size:10px}
+.brand-picker-all-icon {font-size:18px}
+.brand-picker-check {opacity:0;flex-shrink:0;font-size:13px;font-weight:700}
+.brand-picker-option.is-active .brand-picker-check {opacity:1}
+.brand-picker-empty {margin:15px 10px;text-align:center;color:#dac7b6;font-size:12px}
+.brand-picker-footer {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-shrink:0;padding:12px 16px;background:#ffffff06;box-shadow:0 -1px #ffffff0c}
+.brand-picker-footer>span {font-size:11px;color:#dac7b6}
+.brand-picker-footer>button {border:0;border-radius:8px;background:#e5ceb5;color:#251a10;font-size:12px;font-weight:600;padding:7px 12px}
+.brand-picker :is(button,input):focus-visible,.brand-picker-trigger:focus-visible {outline:2px solid #d8b491;outline-offset:2px}
+.brand-picker .brand-picker-search input:focus-visible {outline:none}
+html[data-theme=light] .brand-picker {background:#fcf9f4f5;color:#30261d;box-shadow:0 18px 60px #3d2b2030,0 2px 10px #3d2b2010}
+html[data-theme=light] .brand-picker-heading>span,html[data-theme=light] .brand-picker-footer>span,html[data-theme=light] .brand-picker-empty {color:#6e5f51}
+html[data-theme=light] .brand-picker-search {background:#ebe5dc;color:#716254}
+html[data-theme=light] .brand-picker-search input {color:#30261d}
+html[data-theme=light] .brand-picker-search input::placeholder {color:#716254}
+html[data-theme=light] .brand-picker-option {color:#4a3e33}
+html[data-theme=light] .brand-picker-option:hover {background:#8d705110}
+html[data-theme=light] .brand-picker-option.is-active {background:#e6d6c4;color:#302014}
+html[data-theme=light] .brand-picker-option :is(.overview-brand-avatar,.brand-picker-all-icon) {background:#e5dbce;color:#4a3e33}
+html[data-theme=light] .brand-picker-footer {background:#8d705108;box-shadow:0 -1px #8d705115}
+html[data-theme=light] .brand-picker-footer>button {background:#3f3024;color:#fff7ec}
+@media(max-width:680px) {
+    .studio-page .studio-shell .overview-calendar .overview-filters.calendar-filter-bar {flex-wrap:wrap;gap:10px}
+    .calendar-brand-filter {flex-basis:100%}
+    .brand-picker-trigger {max-width:100%;min-height:36px}
+    .studio-page .studio-shell .overview-calendar .calendar-filter-bar .overview-filter-tools {width:100%;flex-wrap:nowrap}
+    .studio-page .studio-shell .overview-calendar .calendar-filter-bar .overview-search {flex:1;min-width:0}
+    .studio-page .studio-shell .overview-calendar .calendar-filter-bar .overview-search input {width:100%;min-width:0}
+}

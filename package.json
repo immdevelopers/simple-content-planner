@@ -4,7 +4,8 @@
     "type": "module",
     "scripts": {
         "build": "vite build",
-        "dev": "vite"
+        "dev": "vite",
+        "test:ui": "node --test tests/js/clipboard.test.mjs tests/js/drive-upload.test.mjs tests/js/planner-fields.test.mjs"
     },
     "devDependencies": {
         "concurrently": "^10.0.3",

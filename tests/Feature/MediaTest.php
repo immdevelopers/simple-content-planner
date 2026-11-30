@@ -21,13 +21,13 @@ class MediaTest extends TestCase
         config(['filesystems.media_disk' => 'public', 'filesystems.media_visibility' => 'private']);
     }
 
-    public function test_private_media_requires_authentication_and_owner_authorization(): void
+    public function test_private_media_requires_authentication_and_is_shared_with_active_members(): void
     {
         [$owner, $image] = $this->imageFixture();
-        $other = User::factory()->create();
+        $other = User::factory()->create(['role' => 'pic']);
 
         $this->get(route('media.show', $image))->assertRedirect(route('login'));
-        $this->actingAs($other)->get(route('media.show', $image))->assertForbidden();
+        $this->actingAs($other)->get(route('media.show', $image))->assertOk();
         $this->actingAs($owner)->get(route('media.show', $image))
             ->assertOk()
             ->assertHeader('Content-Type', 'image/jpeg')
@@ -79,6 +79,18 @@ class MediaTest extends TestCase
         $image = ContentImage::factory()->make(['file_path' => 'brands/1/contents/2/test.jpg']);
 
         $this->assertSame('https://media.example.com/brands/1/contents/2/test.jpg', $image->displayUrl());
+    }
+
+    public function test_bundled_demo_logo_is_served_as_an_image_in_private_mode(): void
+    {
+        $owner = User::factory()->create();
+        $brand = Brand::factory()->for($owner)->create(['logo_path' => 'brands/demo/aruna.svg']);
+        $svg = file_get_contents(resource_path('demo-brand-logos/aruna-coffee.svg'));
+        Storage::disk('public')->put($brand->logo_path, $svg);
+
+        $this->actingAs($owner)->get(route('media.brand-logo', $brand))
+            ->assertOk()->assertHeader('Content-Type', 'image/svg+xml')->assertStreamedContent($svg);
+        $this->actingAs(User::factory()->create(['role' => 'copywriter']))->get(route('media.brand-logo', $brand))->assertOk();
     }
 
     private function imageFixture(bool $store = true): array

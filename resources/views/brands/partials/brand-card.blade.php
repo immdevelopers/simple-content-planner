@@ -11,10 +11,10 @@
         </span>
     </a>
     <div class="brand-footer">
-        <a class="btn brand-open-btn" href="{{ route('brands.workspace', $brand) }}">
+        <a class="btn brand-open-btn" href="{{ route('brands.workspace', $brand) }}" aria-label="Buka workspace {{ $brand->name }}">
             <span class="icon"><svg><use href="#i-note"/></svg></span>Buka
         </a>
-        <span class="mini-actions">
+        @can('update',$brand)<span class="mini-actions">
             <button class="btn icon-only" type="button" aria-label="Edit {{ $brand->name }}"
                 data-open-modal="brand-modal"
                 data-brand="{{ json_encode(['id' => $brand->id, 'name' => $brand->name, 'logo_url' => $brand->logoUrl(), 'update_url' => route('brands.update', $brand)]) }}">
@@ -26,6 +26,6 @@
                     <span class="icon"><svg><use href="#i-trash"/></svg></span>
                 </button>
             </form>
-        </span>
+        </span>@endcan
     </div>
 </article>

@@ -7,6 +7,7 @@ use App\Models\ContentPlan;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\View;
 use Tests\TestCase;
 
 class ContentPlanPdfTest extends TestCase
@@ -57,14 +58,32 @@ class ContentPlanPdfTest extends TestCase
         $this->assertStringStartsWith('%PDF-', $download->getContent());
     }
 
-    public function test_pdf_actions_require_the_content_owner(): void
+    public function test_pdf_embeds_the_current_app_logo_and_simulation_brand_svg(): void
+    {
+        [$user, $contentPlan] = $this->contentPlanFixture();
+        $logoPath = "brands/{$contentPlan->brand_id}/logo.svg";
+        Storage::disk('public')->put($logoPath, '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><circle cx="20" cy="20" r="20" fill="#604733"/></svg>');
+        $contentPlan->brand->update(['logo_path' => $logoPath]);
+        $pdfData = [];
+        View::composer('contents.pdf', function ($view) use (&$pdfData): void {
+            $pdfData = $view->getData();
+        });
+
+        $response = $this->actingAs($user)->get(route('contents.pdf.download', $contentPlan));
+        $response->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->assertStringStartsWith('%PDF-', $response->getContent());
+        $this->assertStringStartsWith('data:image/svg+xml;base64,', $pdfData['brandLogoDataUri']);
+        $this->assertSame('data:image/png;base64,'.base64_encode(file_get_contents(public_path('images/imm-logo-on-light.png'))), $pdfData['logoDataUri']);
+    }
+
+    public function test_pdf_actions_require_authentication_and_are_shared_with_active_members(): void
     {
         [$owner, $contentPlan] = $this->contentPlanFixture();
-        $otherUser = User::factory()->create();
+        $otherUser = User::factory()->create(['role' => 'pic']);
 
         $this->get(route('contents.pdf.preview', $contentPlan))->assertRedirect(route('login'));
-        $this->actingAs($otherUser)->get(route('contents.pdf.preview', $contentPlan))->assertForbidden();
-        $this->actingAs($otherUser)->get(route('contents.pdf.download', $contentPlan))->assertForbidden();
+        $this->actingAs($otherUser)->get(route('contents.pdf.preview', $contentPlan))->assertOk();
+        $this->actingAs($otherUser)->get(route('contents.pdf.download', $contentPlan))->assertOk();
 
         $this->actingAs($owner)
             ->get(route('contents.print', $contentPlan))

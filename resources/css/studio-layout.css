@@ -1,0 +1,210 @@
+/* Match the month calendar's frame and density across desktop workspaces. */
+@media(min-width:1001px) {
+    html:has(.studio-shell,.workspace-wrap,.preview-page) {overflow:hidden}
+    .studio-page :is(.studio-shell,.workspace-wrap,.preview-page) {width:calc(100% - 20px);max-width:none;height:calc(100svh - 20px);margin:10px auto;box-sizing:border-box;min-height:0}
+    .studio-page .studio-shell {display:flex;flex-direction:column;padding:14px 16px 10px}
+    .studio-page .studio-shell .studio-topbar {flex-shrink:0;margin-bottom:8px;gap:18px}
+    .studio-page .studio-shell .studio-welcome {flex-shrink:0;min-height:32px;margin:0 0 10px;gap:14px}
+    .studio-page .studio-shell .studio-welcome :is(.studio-kicker,p) {display:none}
+    .studio-page .studio-shell .studio-welcome h1 {font-size:24px;margin:0;line-height:1.2}
+    .studio-page .studio-shell .studio-create {min-height:30px;padding:6px 11px;font-size:12px}
+    .studio-page .studio-shell .studio-date {font-size:12px}
+    .studio-page .studio-shell .dashboard-tab {min-height:32px;font-size:13px;padding:8px 15px}
+    .studio-page .studio-shell .dashboard-panel {flex:1;min-height:0;display:flex;flex-direction:column}
+    .studio-page .studio-shell .studio-footer {flex-shrink:0;margin-top:auto;padding-top:6px;font-size:11px}
+    .studio-page .studio-shell .studio-footer>button {font-size:11px}
+    .studio-page :is(.brand-grid,.overview-agenda,.overview-inspector,.timeline,.feed-grid,.preview-card,.side,.studio-widget) {scrollbar-width:thin;scrollbar-color:var(--s-accent) transparent;overscroll-behavior:contain}
+
+    /* The overview keeps two balanced widget rows at laptop widths too. */
+    .studio-page .studio-shell .studio-overview-heading {flex-shrink:0;margin:0 0 10px;gap:18px}
+    .studio-page .studio-shell .studio-headline-numbers {gap:24px}
+    .studio-page .studio-shell .studio-headline-numbers strong {font-size:28px}
+    .studio-page .studio-shell .studio-bento {flex:0 1 600px;min-height:0;grid-template-columns:repeat(12,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr));gap:10px}
+    .studio-page .studio-shell .studio-widget {min-height:0;padding:14px;border-radius:11px;overflow:auto}
+    .studio-page .studio-shell .studio-spotlight {overflow:hidden}
+    .studio-page .studio-shell :is(.studio-spotlight,.studio-production,.studio-brand-widget,.studio-today-widget) {grid-column:span 3;grid-row:auto}
+    .studio-page .studio-shell .studio-rhythm {grid-column:span 4;grid-row:auto}
+    .studio-page .studio-shell .studio-pending {grid-column:span 2;grid-row:auto}
+    .studio-page .studio-shell .studio-agenda-widget {grid-column:span 6;grid-row:auto}
+    .studio-page .studio-shell .studio-widget-head {min-height:25px;gap:6px}
+    .studio-page .studio-shell .studio-widget-head h2 {font-size:13px}
+    .studio-page .studio-shell .studio-widget-action {width:25px;height:25px;flex-basis:25px;border-radius:7px}
+    .studio-page .studio-shell .studio-widget-action .icon {width:13px;height:13px}
+    .studio-page .studio-shell .studio-mini-label {font-size:10px;letter-spacing:.07em;white-space:normal}
+    .studio-page .studio-shell .studio-spotlight-copy h2 {font-size:clamp(25px,2.2vw,34px)}
+    .studio-page .studio-shell .studio-spotlight-copy p {font-size:11px;margin:7px 0 10px}
+    .studio-page .studio-shell .studio-rhythm-total strong {font-size:30px}
+    .studio-page .studio-shell .studio-chart {height:clamp(58px,12svh,110px);margin-top:7px;gap:10px}
+    .studio-page .studio-shell .studio-chart-bar {max-height:60px;width:9px}
+    .studio-page .studio-shell .studio-chart-column small {font-size:11px}
+    .studio-page .studio-shell .studio-progress-ring {width:clamp(86px,12svh,124px);height:clamp(86px,12svh,124px);margin:8px auto}
+    .studio-page .studio-shell .studio-progress-ring strong {font-size:28px}
+    .studio-page .studio-shell .studio-progress-ring>div>span {font-size:11px}
+    .studio-page .studio-shell .studio-pending-number {font-size:40px;margin-top:8px}
+    .studio-page .studio-shell .studio-pending>p {font-size:11px;margin:7px 0 10px}
+    .studio-page .studio-shell :is(.studio-spotlight-link,.studio-pending>a,.studio-production-caption,.studio-today-link,.studio-subtle-link) {font-size:11px}
+    .studio-page .studio-shell .studio-brand-list {margin-top:5px}
+    .studio-page .studio-shell .studio-brand-list>a {padding:8px 0;gap:9px}
+    .studio-page .studio-shell .studio-brand-initial {width:29px;height:29px;flex-basis:29px}
+    .studio-page .studio-shell .studio-brand-list strong {font-size:12px}
+    .studio-page .studio-shell .studio-brand-list small {font-size:11px}
+    .studio-page .studio-shell .studio-agenda-list {margin-top:4px}
+    .studio-page .studio-shell .studio-agenda-row {padding:8px 0;gap:9px;flex-wrap:nowrap}
+    .studio-page .studio-shell .studio-agenda-row-content {grid-template-columns:minmax(0,1fr);gap:3px}
+    .studio-page .studio-shell .studio-agenda-row-content>strong {font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .studio-page .studio-shell .studio-agenda-row-content>small {font-size:11px}
+    .studio-page .studio-shell .studio-agenda-date {flex-basis:37px}
+    .studio-page .studio-shell .studio-agenda-date strong {font-size:20px}
+    .studio-page .studio-shell .studio-state {font-size:10px;padding:4px 6px;margin-left:0}
+    .studio-page .studio-shell .studio-agenda-bottom {font-size:11px;margin-top:8px;padding-top:9px}
+    .studio-page .studio-shell .studio-today-empty h3 {font-size:22px}
+    .studio-page .studio-shell .studio-today-empty p {font-size:12px}
+    .studio-page .studio-shell .studio-today-count {font-size:30px;margin:9px 0}
+    .studio-page .studio-shell .studio-today-item {font-size:12px;padding:7px 0}
+
+    /* Brand cards are compact; additional brands stay inside the panel. */
+    .studio-page .studio-shell .dashboard-brands {display:flex;flex-direction:column;flex:1;min-height:0;margin:0}
+    .studio-page .studio-shell[data-dashboard-active-tab=brand] .studio-welcome {display:none}
+    .studio-page .studio-shell .dashboard-panel .dashboard-section-head {flex-shrink:0;margin-bottom:12px;align-items:center}
+    .studio-page .studio-shell .dashboard-panel .dashboard-section-head h2 {font-size:20px;margin-top:3px}
+    .studio-page .studio-shell .dashboard-panel .dashboard-section-head p {font-size:12px}
+    .studio-page .studio-shell .dashboard-panel .brand-grid {min-height:0;overflow:auto;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;align-content:start;padding:2px 4px 4px 2px}
+    .studio-page .studio-shell .dashboard-panel :is(.brand-card,.add-card) {min-height:100px;padding:10px;border-radius:10px}
+    .studio-page .studio-shell .dashboard-panel .brand-main {gap:9px;flex-direction:row;align-items:center}
+    .studio-page .studio-shell .dashboard-panel .brand-main>span:last-child {min-width:0}
+    .studio-page .studio-shell .dashboard-panel .logo {width:30px;height:30px;flex-basis:30px;font-size:11px}
+    .studio-page .studio-shell .dashboard-panel .brand-name {font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .studio-page .studio-shell .dashboard-panel .brand-meta {font-size:11px}
+    .studio-page .studio-shell .dashboard-panel .brand-footer {margin-top:8px;padding-top:8px;gap:7px}
+    .studio-page .studio-shell .dashboard-panel .brand-open-btn {min-height:28px;padding:5px 10px;font-size:11px;min-width:65px}
+    .studio-page .studio-shell .dashboard-panel .brand-card .icon-only {width:27px;height:27px;min-height:27px}
+    .studio-page .studio-shell .dashboard-panel .add-plus {width:30px;height:30px;font-size:22px;margin-bottom:4px}
+    .studio-page .studio-shell .dashboard-panel .add-card strong {font-size:13px}
+    .studio-page .studio-shell .dashboard-panel .add-card>span:last-child {font-size:11px}
+
+    /* Agenda uses the same toolbar and fixed outer frame as month view. */
+    .studio-page .studio-shell[data-dashboard-active-tab=calendar] .studio-welcome {display:none}
+    .studio-page .studio-shell .overview-calendar[data-calendar-view=agenda] {flex:1;min-height:0;display:flex;flex-direction:column}
+    .studio-page .studio-shell .overview-calendar[data-calendar-view=agenda] .overview-heading {display:none}
+    .studio-page .studio-shell .overview-calendar[data-calendar-view=agenda] .overview-toolbar {padding:8px 14px;flex-shrink:0}
+    .studio-page .studio-shell .overview-calendar[data-calendar-view=agenda] .overview-month-navigation h3 {font-size:21px}
+    .studio-page .studio-shell .overview-calendar[data-calendar-view=agenda] :is(.overview-icon-button,.overview-period-picker) {width:29px;height:29px}
+    .studio-page .studio-shell .overview-calendar[data-calendar-view=agenda] .overview-today {padding:6px 10px;font-size:12px}
+    .studio-page .studio-shell .overview-calendar[data-calendar-view=agenda] .overview-view-switch {padding:3px}
+    .studio-page .studio-shell .overview-calendar[data-calendar-view=agenda] .overview-view-switch button {min-height:28px;font-size:12px;padding:5px 11px}
+    .studio-page .studio-shell .overview-calendar[data-calendar-view=agenda] .overview-filters {padding:0 14px 8px;flex-shrink:0;flex-direction:row;flex-wrap:nowrap}
+    .studio-page .studio-shell .overview-calendar[data-calendar-view=agenda] .overview-filter-tools {width:auto;flex:0 0 auto;flex-wrap:nowrap}
+    .studio-page .studio-shell .overview-calendar[data-calendar-view=agenda] .overview-search input {width:130px;font-size:12px}
+    .studio-page .studio-shell .overview-calendar[data-calendar-view=agenda] :is(.overview-search,.overview-status select) {min-height:29px;font-size:12px}
+    .studio-page .studio-shell .overview-calendar[data-calendar-view=agenda] .overview-body {flex:1;min-height:0;grid-template-columns:minmax(0,1fr) clamp(230px,19vw,290px);grid-template-rows:minmax(0,1fr)}
+    .studio-page .studio-shell .overview-calendar[data-calendar-view=agenda] .overview-calendar-main {display:flex;flex-direction:column;min-height:0}
+    .studio-page .studio-shell .overview-calendar[data-calendar-view=agenda] .overview-agenda {flex:1;min-height:0;overflow:auto;padding:14px}
+    .studio-page .studio-shell .overview-calendar[data-calendar-view=agenda] .overview-agenda-day {grid-template-columns:70px minmax(0,1fr);gap:12px;margin-bottom:17px}
+    .studio-page .studio-shell .overview-calendar[data-calendar-view=agenda] .overview-agenda-day>h3 {flex-direction:column;align-items:start;gap:3px;min-width:0}
+    .studio-page .studio-shell .overview-calendar[data-calendar-view=agenda] .overview-agenda-day>h3>span:last-child {display:grid;gap:3px;font-size:11px}
+    .studio-page .studio-shell .overview-calendar[data-calendar-view=agenda] .overview-agenda-day>h3>span:first-child {font-size:25px}
+    .studio-page .studio-shell .overview-calendar[data-calendar-view=agenda] .overview-agenda-card {padding:9px 11px;gap:12px;border-radius:9px}
+    .studio-page .studio-shell .overview-calendar[data-calendar-view=agenda] .overview-agenda-content {gap:3px}
+    .studio-page .studio-shell .overview-calendar[data-calendar-view=agenda] .overview-agenda-content strong {font-size:13px}
+    .studio-page .studio-shell .overview-calendar[data-calendar-view=agenda] :is(.overview-agenda-time,.overview-agenda-content>.overview-brand-label,.overview-status-badge) {font-size:11px}
+    .studio-page .studio-shell .overview-calendar[data-calendar-view=agenda] .overview-agenda-content>span:last-child {font-size:11px}
+    .studio-page .studio-shell .overview-calendar[data-calendar-view=agenda] .overview-inspector {min-height:0;overflow:auto;padding:12px}
+    .studio-page .studio-shell .overview-calendar[data-calendar-view=agenda] .next-month-calendar {padding:10px}
+    .studio-page .studio-shell .overview-calendar[data-calendar-view=agenda] .next-month-heading h3 {font-size:15px}
+    .studio-page .studio-shell .overview-calendar[data-calendar-view=agenda] :is(.next-month-day,.next-month-outside) {min-height:23px;font-size:11px}
+    .studio-page .studio-shell .overview-calendar[data-calendar-view=agenda] .overview-selected-date {font-size:17px}
+    .studio-page .studio-shell .overview-calendar[data-calendar-view=agenda] :is(.overview-detail-title,.overview-detail-card p,.overview-day-caption) {font-size:12px}
+    .studio-page .studio-shell .overview-calendar[data-calendar-view=agenda] .overview-calendar-footer {flex-shrink:0;padding:5px 12px;font-size:10px}
+    .studio-page .studio-shell .overview-calendar[data-calendar-view=agenda] .calendar-holiday-key {flex-shrink:0;padding:0 12px 5px;font-size:10px}
+
+    /* Production lists scroll independently of the navigation and header. */
+    .studio-page .workspace-wrap {padding:0}
+    .studio-page .workspace-wrap .planner-shell {height:100%;min-height:0;grid-template-columns:clamp(260px,22vw,320px) minmax(0,1fr);grid-template-rows:minmax(0,1fr);gap:14px;align-items:stretch}
+    .studio-page .workspace-wrap .side {position:static;min-height:0;height:100%;max-height:none;overflow:auto;padding:14px}
+    .studio-page .workspace-wrap .main {display:flex;flex-direction:column;min-height:0}
+    .studio-page .workspace-wrap .main-head {flex-shrink:0;padding:14px 18px;gap:12px}
+    .studio-page .workspace-wrap .planner-title {font-size:22px}
+    .studio-page .workspace-wrap :is(.brand-meta,.planner-brand,.stat-label,.work-board-label) {font-size:12px}
+    .studio-page .workspace-wrap :is(.side-brand,.month-box,.stats) {padding-top:10px;padding-bottom:10px}
+    .studio-page .workspace-wrap .stats {grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+    .studio-page .workspace-wrap :is(.stat,.work-board,.calendar-board) {padding:10px;border-radius:9px}
+    .studio-page .workspace-wrap :is(.stat-num,.work-board-num) {font-size:22px}
+    .studio-page .workspace-wrap .month-name {font-size:15px}
+    .studio-page .workspace-wrap :is(.view-tabs,.filters) {flex-shrink:0;padding-left:18px;padding-right:18px;gap:7px}
+    .studio-page .workspace-wrap .view-tabs {padding-top:9px}
+    .studio-page .workspace-wrap :is(.view-tab,.chip,.btn,.status-toggle) {font-size:12px;min-height:29px;padding:6px 10px}
+    .studio-page .workspace-wrap :is(.timeline,.feed-grid) {flex:1;min-height:0;overflow:auto;padding:8px 18px 18px}
+    .studio-page .workspace-wrap .content-row {grid-template-columns:52px minmax(0,1fr);gap:9px}
+    .studio-page .workspace-wrap .content-card {padding:14px;margin-bottom:12px;border-radius:10px}
+    .studio-page .workspace-wrap .content-card-top {padding-bottom:10px}
+    .studio-page .workspace-wrap .headline {font-size:15px}
+    .studio-page .workspace-wrap .detail {font-size:13px;line-height:1.65;padding-bottom:10px}
+    .studio-page .workspace-wrap .note {font-size:12px;padding:9px 11px}
+    .studio-page .workspace-wrap .card-actions {padding-top:10px}
+    .studio-page .workspace-wrap .badge {font-size:11px}
+    .studio-page .workspace-wrap .feed-grid {grid-template-columns:repeat(auto-fill,minmax(200px,1fr));align-content:start;gap:10px}
+    .studio-page .workspace-wrap .feed-item {aspect-ratio:auto;min-height:190px;padding:14px}
+    .studio-page .workspace-wrap .feed-title {font-size:15px}
+    .studio-page .workspace-wrap .feed-date {font-size:18px}
+    .studio-page .workspace-wrap .feed-snippet {font-size:12px}
+
+    .studio-page .preview-page {padding:0;display:flex;flex-direction:column;gap:10px}
+    .studio-page .preview-page .page-head {flex-shrink:0;margin:0}
+    .studio-page .preview-page .preview-card {flex:1;min-height:0;overflow:auto}
+    .studio-page .preview-page .preview-hero {padding:18px;gap:18px}
+    .studio-page .preview-page .preview-heading {font-size:24px}
+    .studio-page .preview-page .preview-schedule {font-size:13px;margin:7px 0 10px}
+    .studio-page .preview-page .preview-date-block {width:75px;min-height:86px;flex-basis:75px}
+    .studio-page .preview-page :is(.preview-summary-grid,.preview-section) {padding:12px 18px}
+    .studio-page .preview-page .preview-box {padding:12px;font-size:13px;line-height:1.65}
+
+    .studio-page #content-modal :is(.modal-head,.modal-foot) {padding:13px 18px}
+    .studio-page #content-modal .modal-body {padding:16px 18px}
+    .studio-page #content-modal .content-editor-layout {grid-template-columns:250px minmax(0,1fr);gap:20px}
+    .studio-page #content-modal .content-settings {padding:15px}
+    .studio-page #content-modal .content-editor-layout h3 {font-size:13px;margin-bottom:14px}
+    .studio-page #content-modal .field label {font-size:12px}
+    .studio-page #content-modal .field :is(input,select,textarea) {min-height:34px;font-size:13px}
+    .studio-page #content-modal .editor-toolbar {padding:6px}
+    .studio-page #content-modal .editor-tool {min-height:28px;font-size:12px}
+    .studio-page #content-modal .editor-area {padding:12px;font-size:13px;line-height:1.65}
+    .studio-page #content-modal .modal-title {font-size:18px}
+    .studio-page #content-modal .modal-caption {font-size:13px}
+    .studio-page #content-modal .check-pill {font-size:12px}
+}
+@media(min-width:1201px) {
+    .studio-page .studio-shell .dashboard-panel .brand-grid {grid-template-columns:repeat(5,minmax(0,1fr))}
+}
+@media(min-width:1001px) and (max-height:700px) {
+    .studio-page .studio-shell .studio-widget {padding:10px}
+    .studio-page .studio-shell .studio-spotlight-copy h2 {font-size:25px}
+    .studio-page .studio-shell .studio-spotlight-copy p {display:none}
+    .studio-page .studio-shell .studio-pending-number {font-size:32px;margin-top:4px}
+    .studio-page .studio-shell .studio-progress-ring {width:80px;height:80px;margin:5px auto}
+    .studio-page .studio-shell .studio-progress-ring strong {font-size:23px}
+    .studio-page .studio-shell .studio-brand-list>a {padding:2px 0}
+    .studio-page .studio-shell .studio-brand-list>a>span:nth-child(2) {gap:2px;line-height:1.2}
+    .studio-page .studio-shell .studio-brand-initial {width:24px;height:24px;flex-basis:24px}
+    .studio-page .studio-shell .studio-brand-list small {font-size:10px}
+    .studio-page .studio-shell .studio-agenda-row {padding:4px 0}
+    .studio-page .studio-shell .studio-agenda-date {display:flex;align-items:baseline;gap:3px}
+    .studio-page .studio-shell .studio-agenda-row-content>small {display:none}
+    .studio-page .studio-shell .studio-agenda-bottom {padding-top:6px;margin-top:5px}
+    .studio-page .studio-shell .studio-today-count {font-size:26px;margin:5px 0}
+    .studio-page .studio-shell .studio-today-item {font-size:11px;gap:6px;padding:5px 0}
+    .studio-page .studio-shell .studio-today-item>span {white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+    .studio-page .studio-shell .studio-today-link {padding-top:7px}
+    .studio-page .studio-shell .dashboard-panel :is(.brand-card,.add-card) {min-height:90px;padding:8px}
+    .studio-page .studio-shell .dashboard-panel .brand-name {font-size:12px}
+    .studio-page .studio-shell .dashboard-panel .logo {width:26px;height:26px;flex-basis:26px}
+    .studio-page .studio-shell .dashboard-panel .brand-footer {margin-top:6px;padding-top:6px}
+    .studio-page .studio-shell .studio-chart {height:54px;margin-top:5px}
+    .studio-page .studio-shell .studio-chart-bar {max-height:30px}
+}
+/* Small screens retain natural page scrolling and comfortable touch targets. */
+@media(max-width:1000px) {
+    .studio-page .studio-shell .dashboard-panel :is(.brand-card,.add-card) {min-height:140px;padding:14px}
+    .studio-page .studio-shell .dashboard-panel .brand-name {font-size:14px}
+    .studio-page .studio-shell .dashboard-panel .brand-meta {font-size:12px}
+    .studio-page .studio-shell .studio-widget-head h2 {font-size:14px}
+}

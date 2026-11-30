@@ -34,6 +34,13 @@ return [
 
     'disks' => [
 
+        'drive' => [
+            'driver' => 'local',
+            'root' => storage_path('app/drive'),
+            'visibility' => 'private',
+            'throw' => true,
+        ],
+
         'local' => [
             'driver' => 'local',
             'root' => storage_path('app/private'),
