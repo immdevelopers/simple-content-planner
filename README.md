@@ -560,6 +560,12 @@ sudo systemctl start scp-cd.service
 Unit systemd dan skrip host ada di `deployment/`. Salinan aktif skrip ada di
 `/usr/local/lib/scp-cd/deploy.sh`. Nginx mengambil upstream situs ini dari
 `/etc/scp-cd/upstream.conf` dan bergantian memakai port loopback 3251 dan 3252.
+
+Image produksi menggunakan batas PHP 512 MB per file, 600 MB per request, dan
+timeout 600 detik untuk unggahan My Drive. Sesuaikan batas body dan timeout
+reverse proxy di server dengan nilai tersebut. Folder `storage/app` harus tetap
+persisten karena menyimpan file Drive asli.
+
 ## Environment lokal
 
 Fitur aktif tetap memakai alur Ringkasan, Brand, Kalender, dan editor konten. Cara menjalankan server serta daftar verifikasi backend tersedia di [docs/local-environment.md](docs/local-environment.md).
