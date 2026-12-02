@@ -10,6 +10,7 @@ use App\Http\Controllers\ContentPlanController;
 use App\Http\Controllers\ContentPlanPreviewController;
 use App\Http\Controllers\ContentPlanStatusController;
 use App\Http\Controllers\DriveController;
+use App\Http\Controllers\DriveChunkController;
 use App\Http\Controllers\MediaController;
 use Illuminate\Support\Facades\Route;
 
@@ -37,6 +38,7 @@ Route::middleware(['auth', 'active.user'])->group(function (): void {
     Route::delete('/drive/packages/{drivePackage}', [DriveController::class, 'destroyPackage'])->name('drive.packages.destroy');
     Route::patch('/drive/packages/{drivePackage}/state', [DriveController::class, 'state'])->name('drive.packages.state');
     Route::post('/drive/packages/{drivePackage}/files', [DriveController::class, 'upload'])->name('drive.files.store');
+    Route::post('/drive/packages/{drivePackage}/files/chunks/{uploadId}', DriveChunkController::class)->whereUuid('uploadId')->name('drive.files.chunks');
     Route::patch('/drive/packages/{drivePackage}/files/order', [DriveController::class, 'order'])->name('drive.files.order');
     Route::delete('/drive/files/{driveFile}', [DriveController::class, 'destroyFile'])->name('drive.files.destroy');
     Route::get('/drive/files/{driveFile}/preview', [DriveController::class, 'preview'])->name('drive.files.preview');

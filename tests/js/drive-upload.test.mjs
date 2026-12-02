@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {DriveUploadError, uploadDriveFile, uploadDriveBatch} from '../../resources/js/drive-upload.js';
+import {DriveUploadError, uploadDriveFile, uploadDriveBatch, DRIVE_CHUNK_BYTES} from '../../resources/js/drive-upload.js';
 
 const file = {name: 'final.mp4', size: 20};
 function transport({status = 201, contentType = 'application/json', body = '{"message":"File tersimpan."}', event = 'load'} = {}) {
@@ -59,4 +59,57 @@ test('partial retry uploads only failed files and never resends confirmed succes
     const retried = [];
     assert.deepEqual(await uploadDriveBatch(failed.map(item => item.file), async value => { retried.push(value); }), []);
     assert.deepEqual(retried, ['bad-file']);
+});
+
+function chunkTransport(replies) {
+    const requests = [];
+    const source = {name: 'large.mp4', size: DRIVE_CHUNK_BYTES * 2 + 19, slice(start, end) { return {size: end - start, start, end}; }};
+    const options = {url: '/drive/packages/5/files', fields: [['_token', 'csrf'], ['kind', 'asset']], file: source,
+        newToken: () => 'bfb0ff56-18ee-4c11-a17b-4231bdd15fb3',
+        createData: () => ({entries: [], append(...value) { this.entries.push(value); }}),
+        createXHR() {
+            return {upload: {}, open(method, url) { this.url = url; }, setRequestHeader() {}, getResponseHeader() { return 'application/json'; },
+                send(data) { requests.push({url: this.url, entries: data.entries}); const reply = replies.shift();
+                    this.status = reply.status || 200; this.responseText = JSON.stringify(reply.body || {});
+                    queueMicrotask(() => this[`on${reply.event || 'load'}`]()); }};
+        }};
+    return {requests, options};
+}
+
+test('large files use bounded contiguous parts and require a final assembly acknowledgement', async () => {
+    const {requests, options} = chunkTransport([
+        {body: {message: 'part', complete: false, next_index: 1}},
+        {body: {message: 'part', complete: false, next_index: 2}},
+        {status: 201, body: {message: 'saved', complete: true, next_index: 3}},
+    ]);
+    await uploadDriveFile(options);
+    assert.equal(requests.length, 3);
+    assert.equal(new Set(requests.map(r => r.url)).size, 1);
+    const parts = requests.map(r => r.entries.find(e => e[0] === 'chunk')[1]);
+    assert.deepEqual(parts.map(p => [p.start, p.end]), [[0, DRIVE_CHUNK_BYTES], [DRIVE_CHUNK_BYTES, DRIVE_CHUNK_BYTES * 2], [DRIVE_CHUNK_BYTES * 2, options.file.size]]);
+    assert.ok(parts.every(p => p.size <= DRIVE_CHUNK_BYTES));
+    assert.ok(requests.every(r => r.entries.some(e => e[0] === '_token' && e[1] === 'csrf')));
+});
+
+test('retry keeps the upload token and resumes after the last server acknowledgement', async () => {
+    const {requests, options} = chunkTransport([
+        {body: {message: 'part', complete: false, next_index: 1}}, {event: 'error'},
+        {body: {message: 'part', complete: false, next_index: 2}},
+        {status: 201, body: {message: 'saved', complete: true, next_index: 3}},
+    ]);
+    await assert.rejects(uploadDriveFile(options), error => error.stopBatch);
+    await uploadDriveFile(options);
+    assert.equal(new Set(requests.map(r => r.url)).size, 1);
+    assert.deepEqual(requests.map(r => r.entries.find(e => e[0] === 'index')[1]), ['0', '1', '0', '2']);
+});
+
+test('malformed and premature chunk acknowledgements never mark a large file saved', async () => {
+    for (const reply of [
+        {body: {message: 'part', complete: false, next_index: 3}},
+        {status: 201, body: {message: 'saved', complete: true, next_index: 1}},
+        {status: 201, body: {message: 'saved'}},
+    ]) {
+        const {options} = chunkTransport([reply]);
+        await assert.rejects(uploadDriveFile(options), error => error instanceof DriveUploadError && error.stopBatch);
+    }
 });

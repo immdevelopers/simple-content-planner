@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class DriveFile extends Model
 {
-    protected $fillable = ['drive_package_id', 'uploaded_by', 'path', 'original_name', 'mime_type', 'size', 'kind', 'position', 'label', 'notes'];
+    protected $fillable = ['drive_package_id', 'uploaded_by', 'upload_token', 'path', 'original_name', 'mime_type', 'size', 'kind', 'position', 'label', 'notes'];
 
     protected function casts(): array
     {

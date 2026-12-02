@@ -10,6 +10,7 @@ use App\Models\Brand;
 use App\Models\DriveFile;
 use App\Models\DriveFolder;
 use App\Models\DrivePackage;
+use App\Services\DriveFileUploadService;
 use App\Services\DrivePlannerSelection;
 use App\Services\DriveReadiness;
 use App\Services\DriveStorageService;
@@ -133,36 +134,9 @@ class DriveController extends Controller
 
     public function upload(DriveUploadRequest $request, DrivePackage $drivePackage)
     {
-        $newPaths = [];
         try {
-            DB::transaction(function () use ($request, $drivePackage, &$newPaths): void {
-                $package = DrivePackage::lockForUpdate()->with('files')->findOrFail($drivePackage->id);
-                $this->draft($package);
-                $kind = $request->validated('kind');
-                $replacing = $kind === 'thumbnail' ? $package->files->where('kind', 'thumbnail') : collect();
-                $files = $request->file('files');
-                if ($package->files->count() - $replacing->count() + count($files) > config('drive.max_files')) {
-                    throw ValidationException::withMessages(['files' => 'Maksimal 50 file per paket.']);
-                }
-                if ($package->files->sum('size') - $replacing->sum('size') + collect($files)->sum(fn ($f) => $f->getSize()) > config('drive.package_max_bytes')) {
-                    throw ValidationException::withMessages(['files' => 'Ukuran seluruh paket maksimal 2 GB.']);
-                }
-                $position = (int) $package->files->where('kind', $kind)->max('position');
-                foreach ($files as $file) {
-                    $stored = $this->storage->store($package, $file, function (string $path) use (&$newPaths): void {
-                        $newPaths[] = $path;
-                    });
-                    $package->files()->create([...$stored, 'uploaded_by' => $request->user()->id, 'kind' => $kind, 'position' => $kind === 'thumbnail' ? 1 : ++$position, 'label' => mb_substr(pathinfo($stored['original_name'], PATHINFO_FILENAME), 0, 120)]);
-                }
-                $this->cleanup->queue($replacing->pluck('path')->all(), 'drive');
-                foreach ($replacing as $file) {
-                    $file->delete();
-                }
-                $package->touch();
-            });
+            app(DriveFileUploadService::class)->store($drivePackage, $request->user(), $request->file('files'), $request->validated('kind'));
         } catch (Throwable $exception) {
-            $this->cleanup->queue($newPaths, 'drive');
-            $this->cleanup->flush();
             if ($exception instanceof ValidationException) {
                 if ($request->expectsJson()) {
                     throw $exception;
@@ -177,8 +151,6 @@ class DriveController extends Controller
 
             return $this->problem($drivePackage->preparationUrl(), 'Upload gagal. File sebelumnya tetap tersimpan; coba kembali.');
         }
-        $this->cleanup->flush();
-
         return $request->expectsJson() ? response()->json(['message' => 'File tersimpan.'], 201) : redirect()->to($drivePackage->preparationUrl())->with('success', 'File berhasil diunggah.');
     }
 

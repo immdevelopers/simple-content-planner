@@ -17,8 +17,13 @@ class DriveUploadRequest extends DriveRequest
         return [
             'kind' => ['required', 'string', Rule::in(['asset', 'thumbnail', 'attachment'])],
             'files' => ['required', 'array', 'min:1', 'max:'.($this->input('kind') === 'thumbnail' ? 1 : config('drive.max_files'))],
-            'files.*' => ['required', 'file', 'max:'.config('drive.file_max_kb'), Rule::when($this->input('kind') === 'thumbnail', ['image', 'mimes:jpg,jpeg,png,webp', 'max:10240', 'dimensions:max_width=8000,max_height=8000'])],
+            'files.*' => self::fileRules($this->input('kind', 'asset')),
         ];
+    }
+
+    public static function fileRules(mixed $kind): array
+    {
+        return ['required', 'file', 'max:'.config('drive.file_max_kb'), Rule::when($kind === 'thumbnail', ['image', 'mimes:jpg,jpeg,png,webp', 'max:10240', 'dimensions:max_width=8000,max_height=8000'])];
     }
 
     public function messages(): array
