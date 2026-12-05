@@ -113,4 +113,29 @@ class DashboardCalendarTest extends TestCase
         $this->assertSame(4, $response['studioPlans']->count());
         $this->assertEqualsCanonicalizing([$todayPlan->headline, 'Private today schedule'], $response['studioTodayPlans']->pluck('headline')->all());
     }
+
+    public function test_workspace_uses_the_studio_overview_before_team_handoff_is_enabled(): void
+    {
+        config(['team.enabled' => false]);
+        CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-05 10:00:00', 'Asia/Jakarta'));
+        $admin = User::factory()->create(['role' => 'super_admin']);
+        $writer = User::factory()->create(['name' => 'Anggota produksi', 'role' => 'copywriter']);
+        $brand = Brand::factory()->for($admin)->create();
+        ContentPlan::factory()->for($brand)->create(['posting_date' => '2026-12-04', 'is_made' => true]);
+        $upcoming = ContentPlan::factory()->for($brand)->create(['posting_date' => '2026-12-06', 'is_made' => false]);
+
+        $this->actingAs($admin)->get(route('brands.index', ['summary' => 'mine']))
+            ->assertOk()
+            ->assertSee('id="summary-reel-title"', false)
+            ->assertSee('aria-valuetext="1 dari 2 konten sudah dibuat"', false)
+            ->assertSee('Personel workspace')
+            ->assertSee('Anggota produksi')
+            ->assertSee('data-detail-url="'.route('contents.detail', $upcoming).'"', false)
+            ->assertDontSee('id="dashboard-space-tab"', false);
+
+        $this->actingAs($writer)->get(route('brands.index'))
+            ->assertOk()
+            ->assertSee('id="summary-reel-title"', false)
+            ->assertDontSee('Personel workspace');
+    }
 }

@@ -7,8 +7,8 @@
 <section class="team-surface summary-roster" aria-labelledby="team-queue-title">
     <header class="team-card-header">
         <div>
-            <h2 id="team-queue-title"><x-studio-mark icon="i-flow" class="studio-mark-small" />Antrean tim</h2>
-            <p>{{ $teamRoster->count() }} personel · {{ $teamRoster->where('person.is_active', true)->count() }} akun aktif · Semua periode</p>
+            <h2 id="team-queue-title"><x-studio-mark icon="i-flow" class="studio-mark-small" />{{ $team ? 'Antrean tim' : 'Personel workspace' }}</h2>
+            <p>{{ $teamRoster->count() }} personel · {{ $teamRoster->where('person.is_active', true)->count() }} akun aktif{{ $team ? ' · Semua periode' : '' }}</p>
         </div>
         <a class="team-text-link" href="{{ route('brands.index', ['tab' => 'settings']) }}">Pengaturan akun <svg aria-hidden="true"><use href="#i-chevron-right"/></svg></a>
     </header>
@@ -19,7 +19,7 @@
                 @foreach ($members as $member)
                     @php
                         $person = $member['person'];
-                        $personParams = ['tab' => 'space', 'person' => $person->id];
+                        $personParams = $team ? ['tab' => 'space', 'person' => $person->id] : ['tab' => 'settings', 'account_q' => $person->name];
                     @endphp
                     <div class="summary-person-links">
                         <a class="summary-person" href="{{ route('brands.index', $personParams) }}">
@@ -30,11 +30,11 @@
                             </span>
                             <svg aria-hidden="true"><use href="#i-chevron-right"/></svg>
                         </a>
-                        <div class="summary-person-queues">
+                        @if ($team)<div class="summary-person-queues">
                             @foreach (['active' => 'Perlu tindakan', 'waiting' => 'Menunggu', 'done' => 'Selesai'] as $mode => $label)
                                 <a href="{{ route('brands.index', [...$personParams, 'tasks' => $mode]) }}" aria-label="{{ $person->name }} · {{ $member[$mode] }} {{ mb_strtolower($label) }}"><b>{{ $member[$mode] }}</b> {{ $label }}</a>
                             @endforeach
-                        </div>
+                        </div>@endif
                     </div>
                 @endforeach
             </section>

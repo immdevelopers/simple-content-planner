@@ -4,15 +4,7 @@
 <div class="wrap dashboard-wrap studio-shell" data-dashboard-tabs data-dashboard-active-tab="{{ $activeTab }}">
     <x-studio-header :tabs="$tabs" :team="$team" :active-tab="$activeTab" :dashboard="true" :query="request()->query()" />
     <div class="dashboard-panel" id="dashboard-overview-panel" role="tabpanel" aria-labelledby="dashboard-overview-tab" data-dashboard-panel="overview" @if ($activeTab !== 'overview') hidden @endif>
-        @if ($team)
-            @if ($activeTab === 'overview') @include('team.overview') @endif
-        @else
-    <section class="studio-welcome" aria-label="Ringkasan workspace">
-        <div><h1><span class="studio-greeting-hello">Halo,</span> <strong class="studio-greeting-user">{{ auth()->user()->name }}</strong><span class="studio-greeting-dot">.</span></h1></div>
-        <div class="studio-welcome-actions"><span class="studio-date"><span class="icon"><svg><use href="#i-calendar"/></svg></span>{{ $today->locale('id')->translatedFormat('l, d M Y') }}</span>@can('create', \App\Models\Brand::class)<button class="btn studio-create" type="button" data-open-modal="brand-modal" data-new-brand><span class="icon"><svg><use href="#i-plus"/></svg></span>Tambah brand</button>@endcan</div>
-    </section>
-            @include('brands.partials.studio-overview')
-        @endif
+        @if ($activeTab === 'overview') @include('team.overview') @endif
     </div>
     @if ($team)
         <div class="dashboard-panel" id="dashboard-space-panel" role="tabpanel" aria-labelledby="dashboard-space-tab" data-dashboard-panel="space" @if ($activeTab !== 'space') hidden @endif>

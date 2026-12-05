@@ -4,11 +4,14 @@
             <h2 id="{{ $isToday ? 'summary-today-title' : 'team-agenda-title' }}"><x-studio-mark :icon="$isToday ? 'i-calendar' : 'i-timer'" class="studio-mark-small" />{{ $isToday ? 'Agenda hari ini' : 'Jadwal yang perlu perhatian' }}</h2>
             <p>{{ $isToday ? $today->locale('id')->translatedFormat('d F Y').' · '.$studioTodayPlans->count().' konten' : 'Jadwal terdekat yang masih perlu disiapkan · '.$monthLabel }}</p>
         </div>
-        <a class="team-text-link" href="{{ route('brands.index', $isToday ? $todayParams : [...$calendarParams, 'view' => 'agenda', 'status' => 'prep']) }}">{{ $isToday ? 'Kalender hari ini' : 'Lihat agenda terkait' }} <svg aria-hidden="true"><use href="#i-chevron-right"/></svg></a>
+        <a class="team-text-link" href="{{ route('brands.index', $isToday ? $todayParams : [...$calendarParams, 'view' => 'agenda', 'status' => $prepStatus]) }}">{{ $isToday ? 'Kalender hari ini' : 'Lihat agenda terkait' }} <svg aria-hidden="true"><use href="#i-chevron-right"/></svg></a>
     </div>
     <div class="team-agenda-list">
         @forelse ($items as $plan)
-            <a class="team-agenda-item" href="{{ $plan['preview_url'] }}" data-content-popup data-detail-url="{{ $plan['preview_url'] }}">
+            @php
+                $stage = $planStage($plan);
+            @endphp
+            <a class="team-agenda-item" href="{{ $plan['preview_url'] }}" data-content-popup data-detail-url="{{ $plan['detail_url'] }}">
                 @if ($isToday)
                     <span class="team-agenda-date"><strong>{{ $plan['time'] ?: '—' }}</strong><small>{{ $plan['time'] ? 'WIB' : 'Tanpa jam' }}</small></span>
                 @else
@@ -18,7 +21,7 @@
                     <span class="team-agenda-date"><strong>{{ $agendaDate->format('d') }}</strong><small>{{ $agendaDate->locale('id')->translatedFormat('M') }}</small></span>
                 @endif
                 <span class="team-agenda-info"><strong>{{ $plan['headline'] }}</strong><small>{{ $plan['brand'] }}{{ !$isToday && $plan['time'] ? ' · '.$plan['time'].' WIB' : '' }}</small></span>
-                <span class="team-status" data-stage="{{ $plan['stage'] }}">{{ $plan['stage_label'] }}</span>
+                <span class="team-status" data-stage="{{ $stage }}">{{ $plan['stage_label'] ?? $stages[$stage] }}</span>
                 <svg aria-hidden="true"><use href="#i-chevron-right"/></svg>
             </a>
         @empty

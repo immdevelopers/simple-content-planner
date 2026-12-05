@@ -135,21 +135,21 @@ class BrandController extends Controller
         $studioTodayPlans = ContentPlan::query()
             ->whereIn('brand_id', $brands->modelKeys())
             ->whereDate('posting_date', $today->toDateString())
-            ->when($team && $activeTab === 'overview', fn ($query) => $query->with('brand:id,name', 'teamWorkflow'))
+            ->when($activeTab === 'overview', fn ($query) => $query->with($team ? ['brand:id,name', 'teamWorkflow'] : ['brand:id,name']))
             ->orderBy('posting_time')
             ->orderBy('id')
             ->get(['id', 'headline', 'posting_date', 'posting_time', 'brand_id', 'is_made'])
             ->map(fn (ContentPlan $plan) => [
                 'headline' => $plan->headline,
                 'time' => $plan->posting_time ? substr((string) $plan->posting_time, 0, 5) : '',
+                'is_made' => $plan->is_made,
+                'detail_url' => route('contents.detail', $plan),
                 'preview_url' => route($team ? 'contents.detail' : 'contents.preview', $plan),
-                ...($team && $activeTab === 'overview' ? [
-                    'brand' => $plan->brand->name,
-                    ...$this->teamCalendarData($plan, $user, $clock),
-                ] : []),
+                ...($activeTab === 'overview' ? ['brand' => $plan->brand->name] : []),
+                ...($team && $activeTab === 'overview' ? $this->teamCalendarData($plan, $user, $clock) : []),
             ]);
         $studioWeeks = collect(range(1, (int) ceil($calendarMonth->daysInMonth / 7)))
-            ->map(function (int $week) use ($studioPlans, $calendarMonth): array {
+            ->map(function (int $week) use ($studioPlans, $calendarMonth, $team): array {
                 $start = ($week - 1) * 7 + 1;
                 $end = min($week * 7, $calendarMonth->daysInMonth);
                 $plans = $studioPlans->filter(fn (array $plan) => (int) substr($plan['date'], 8, 2) >= $start && (int) substr($plan['date'], 8, 2) <= $end);
@@ -158,12 +158,16 @@ class BrandController extends Controller
                     'start' => $start,
                     'end' => $end,
                     'count' => $plans->count(),
-                    'published' => $plans->where('stage', 'published')->count(),
+                    'completed' => ($team ? $plans->where('stage', 'published') : $plans->where('is_made', true))->count(),
                 ];
             });
 
         $driveData = ! $team || isset($tabs['drive']) || isset($tabs['upload']) ? $drive->data($request) : [];
         $teamData = $team ? app(\App\Services\TeamDashboard::class)->data($request, $activeTab) : [];
+        if (! $team && $activeTab === 'overview' && $user->isSuperAdmin()) {
+            $teamData['teamRoster'] = User::select('id', 'name', 'role', 'is_active')->orderByDesc('is_active')->orderBy('name')->get()
+                ->map(fn (User $person): array => ['person' => $person]);
+        }
 
         return view('brands.index', [...compact('brands', 'today', 'calendarMonth', 'calendarPlans', 'calendarDays', 'calendarStats', 'studioPlans', 'studioTodayPlans', 'studioWeeks', 'nextCalendarMonth', 'canShowNextMonth', 'nextCalendarPlans', 'nextCalendarDays', 'calendarHolidays', 'holidaySource', 'accounts', 'editingAccount', 'accountSearch', 'team', 'tabs', 'activeTab'), ...$driveData, ...$teamData]);
     }

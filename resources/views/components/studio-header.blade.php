@@ -9,7 +9,7 @@
             @endphp
             <a class="dashboard-tab" href="{{ route('brands.index', array_merge($tabQuery, ['tab' => $key])) }}"
                 @if ($dashboard)
-                    id="dashboard-{{ $key }}-tab" role="tab" aria-controls="dashboard-{{ $key }}-panel" aria-selected="{{ $active ? 'true' : 'false' }}" tabindex="{{ $active ? '0' : '-1' }}" data-dashboard-tab="{{ $key }}" @if ($team && $key === 'overview') data-dashboard-reload @endif
+                    id="dashboard-{{ $key }}-tab" role="tab" aria-controls="dashboard-{{ $key }}-panel" aria-selected="{{ $active ? 'true' : 'false' }}" tabindex="{{ $active ? '0' : '-1' }}" data-dashboard-tab="{{ $key }}" @if ($key === 'overview') data-dashboard-reload @endif
                 @elseif ($active) aria-current="location" @endif
             ><span class="icon" aria-hidden="true"><svg><use href="#{{ $icon }}"/></svg></span>{{ $label }}</a>
         @endforeach
