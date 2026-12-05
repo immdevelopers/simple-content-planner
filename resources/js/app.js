@@ -1,4 +1,6 @@
 import './dashboard-tabs';
+import './studio-scroll';
+import './team';
 import './auth';
 import './themed-select';
 import './dashboard-calendar';
@@ -176,6 +178,7 @@ function fillAccountForm(payload) {
     form.action = payload.update_url;
     form.dataset.draftContext = `account-${payload.id}`;
     form.querySelector('[data-method-input]').value = 'PUT';
+    if (form.elements.workflow_version) form.elements.workflow_version.value = payload.workflow_version ?? 0;
     form.elements.account_id.value = payload.id;
     ['name', 'email', 'role'].forEach((name) => { form.elements[name].value = payload[name]; });
     form.querySelector('[name=is_active][type=checkbox]').checked = Boolean(payload.is_active);
@@ -378,6 +381,10 @@ document.addEventListener('DOMContentLoaded', () => {
     if (contentForm) syncTimePicker(contentForm);
     const recoveringModal = document.querySelector('[data-modal].open');
     if (recoveringModal) openModal(recoveringModal.id);
+    else {
+        const requestedEdit = new URLSearchParams(location.search).get('edit_content');
+        if (/^\d+$/.test(requestedEdit || '')) document.querySelector('[data-team-edit-id="'+requestedEdit+'"]')?.click();
+    }
 });
 
 document.addEventListener('click', async (event) => {

@@ -16,6 +16,14 @@
 @import './auth.css';
 @import './drive-workflow.css';
 @import './drive-reader.css';
+@import './team.css';
+@import './team-workbench.css';
+@import './team-drive.css';
+@import './team-space-studio.css';
+@import './studio-tab-details.css';
+@import './team-overview-studio.css';
+@import './workspace-studio.css';
+@import './studio-navigation.css';
 
 *,*::before,*::after{box-sizing:border-box}
 body.form-modal-open{overflow:hidden}

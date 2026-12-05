@@ -7,6 +7,7 @@ use App\Http\Requests\UpdateContentPlanRequest;
 use App\Models\Brand;
 use App\Models\ContentPlan;
 use App\Models\ContentType;
+use App\Models\TeamWorkflow;
 use App\Services\MediaCleanupService;
 use App\Services\MediaStorageService;
 use App\Services\RichTextSanitizer;
@@ -32,6 +33,11 @@ class ContentPlanController extends Controller
                 $contentType = ContentType::resolveFor($brand, $validated['type'], $validated['new_type'] ?? null);
                 $validated['type'] = $contentType->slug;
                 $contentPlan = $brand->contentPlans()->create($this->payload($validated));
+                if (TeamWorkflow::enabled()) {
+                    $contentPlan->teamWorkflow()->create([
+                        'writer_id' => $request->user()->role === 'copywriter' ? $request->user()->id : null,
+                    ]);
+                }
 
                 foreach ($request->file('images', []) as $sortOrder => $file) {
                     $metadata = $this->media->storeContentImage($contentPlan, $file, $sortOrder);
@@ -73,6 +79,14 @@ class ContentPlanController extends Controller
             }
 
             DB::transaction(function () use ($request, $contentPlan, $retainedIds, $removedImages, $uploadedMetadata): void {
+                if (TeamWorkflow::enabled()) {
+                    $locked = ContentPlan::lockForUpdate()->findOrFail($contentPlan->id);
+                    $this->authorize('update', $locked);
+                    if ((int) ($locked->teamWorkflow?->version ?? 0) !== $request->integer('workflow_version')) {
+                        throw \Illuminate\Validation\ValidationException::withMessages(['workflow' => 'Brief sudah diubah. Salin perubahan yang masih diperlukan lalu muat ulang sebelum menyimpan.']);
+                    }
+                    $locked->teamWorkflow?->increment('version');
+                }
                 $validated = $request->validated();
                 $contentType = ContentType::resolveFor(
                     $contentPlan->brand,
@@ -100,6 +114,13 @@ class ContentPlanController extends Controller
                 rescue(fn () => $this->media->deleteObject($key), report: true);
             }
             report($exception);
+
+            if ($exception instanceof \Illuminate\Auth\Access\AuthorizationException || $exception instanceof \Symfony\Component\HttpKernel\Exception\HttpExceptionInterface) {
+                throw $exception;
+            }
+            if ($exception instanceof \Illuminate\Validation\ValidationException) {
+                return back()->withInput($request->except('images'))->withErrors($exception->errors());
+            }
 
             return back()->withInput($request->except('images'))->withErrors([
                 'images' => 'Upload media gagal sehingga perubahan konten dibatalkan. Silakan coba lagi.',

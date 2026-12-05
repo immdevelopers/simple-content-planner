@@ -19,6 +19,9 @@ class DriveFileUploadService
         try {
             DB::transaction(function () use ($package, $user, $files, $kind, $token, &$newPaths): void {
                 $package = DrivePackage::lockForUpdate()->with('files')->findOrFail($package->id);
+                if (\App\Models\TeamWorkflow::enabled()) {
+                    \Illuminate\Support\Facades\Gate::forUser(User::findOrFail($user->id))->authorize('update', $package);
+                }
                 if ($token && ($saved = DriveFile::where('upload_token', $token)->first())) {
                     abort_unless($saved->drive_package_id === $package->id && $saved->uploaded_by === $user->id, 403);
 

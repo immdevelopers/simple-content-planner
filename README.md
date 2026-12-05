@@ -16,9 +16,9 @@ IMM Content Planner adalah aplikasi internal berbasis Laravel untuk mengelola wo
 
 - Autentikasi berbasis session dengan reset password.
 - Workspace bersama: seluruh akun aktif melihat semua brand dan konten, dengan tindakan tulis dibatasi peran.
-- Tab Pengaturan untuk manajemen akun Super Admin, Copywriter, PIC Konten, dan Uploader.
+- Tab Pengaturan untuk manajemen akun Super Admin, Copywriter, Cam-Edit, dan Uploader.
 - Dashboard dengan tab Ringkasan, Brand, Kalender, Upload Konten, My Drive, dan Pengaturan.
-- Upload Konten memilih brand, bulan, dan konten dari planner; PIC cukup menambahkan file final dan caption.
+- Upload Konten memilih brand, bulan, dan konten dari planner; Cam-Edit cukup menambahkan file final dan caption.
 - My Drive menampilkan hasil unggahan, dengan galeri gambar/video inline, caption siap salin, jadwal publish, dan unduhan file asli/ZIP sesuai peran.
 - CRUD brand beserta logo.
 - Grid workspace brand responsif hingga empat kolom pada desktop.
@@ -366,7 +366,7 @@ Seluruh route workspace, konten, dan media membutuhkan pengguna aktif dan teraut
 
 - CSRF protection aktif untuk seluruh form.
 - Password disimpan menggunakan hashing Laravel.
-- Policies membatasi tindakan berdasarkan peran: Super Admin mengelola semuanya, Copywriter membuat/mengedit planner, PIC Konten mengubah centang selesai dan menyiapkan materi Drive; Uploader mengunduh paket siap publish. Semua anggota aktif dapat melihat seluruh planner dan preview Drive.
+- Policies membatasi tindakan berdasarkan peran: Super Admin mengelola semuanya, Copywriter membuat/mengedit planner, Cam-Edit mengubah centang selesai dan menyiapkan materi Drive; Uploader mengunduh paket siap publish. Semua anggota aktif dapat melihat seluruh planner dan preview Drive.
 - Media private hanya dapat diakses melalui route terotorisasi.
 - Rich text disanitasi sebelum disimpan.
 - Upload dibatasi ke JPG, JPEG, PNG, dan WebP.
@@ -572,4 +572,4 @@ Fitur aktif tetap memakai alur Ringkasan, Brand, Kalender, dan editor konten. Ca
 
 ## My Drive — materi siap publish
 
-Folder brand otomatis, subfolder bulan/campaign, paket file asli + thumbnail + caption, urutan slide, preview, dan unduhan ZIP. PIC menyiapkan paket; Uploader menerima paket siap publish. Lihat [panduan My Drive](docs/my-drive.md) untuk hak akses, batas upload, dan penyimpanan privat.
+Folder brand otomatis, subfolder bulan/campaign, paket file asli + thumbnail + caption, urutan slide, preview, dan unduhan ZIP. Cam-Edit menyiapkan paket; Uploader menerima paket siap publish. Lihat [panduan My Drive](docs/my-drive.md) untuk hak akses, batas upload, dan penyimpanan privat.

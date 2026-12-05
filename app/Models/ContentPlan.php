@@ -29,7 +29,11 @@ class ContentPlan extends Model
             if ($plan->wasChanged('type')) {
                 $metadata += ['status' => 'draft', 'ready_by' => null, 'ready_at' => null];
             }
-            foreach ($plan->drivePackages()->get() as $package) {
+            $packages = $plan->drivePackages();
+            if (TeamWorkflow::enabled()) {
+                $packages->whereKey($plan->teamWorkflow()->value('package_id'));
+            }
+            foreach ($packages->get() as $package) {
                 $package->update($metadata);
             }
         });
@@ -38,6 +42,21 @@ class ContentPlan extends Model
     public function drivePackages(): HasMany
     {
         return $this->hasMany(DrivePackage::class);
+    }
+
+    public function teamWorkflow(): \Illuminate\Database\Eloquent\Relations\HasOne
+    {
+        return $this->hasOne(TeamWorkflow::class);
+    }
+
+    public function teamStage(): string
+    {
+        return $this->teamWorkflow?->stage ?? ($this->is_made ? 'review' : 'brief');
+    }
+
+    public function teamUrl(): string
+    {
+        return route('team.show', $this);
     }
 
     protected $fillable = [

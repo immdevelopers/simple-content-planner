@@ -1,4 +1,4 @@
-<section class="drive-page" aria-labelledby="drive-title" data-drive>
+<section class="drive-page {{ $team ? 'team-workbench team-drive' : '' }}" aria-labelledby="drive-title" data-drive data-studio-scroll>
     <nav class="drive-breadcrumbs" aria-label="Lokasi Drive">
         <a href="{{ route('brands.index', ['tab' => 'drive']) }}"><span class="icon"><svg><use href="#i-folder"/></svg></span>My Drive</a>
         @if ($driveBrand)<span>/</span><a href="{{ route('brands.index', ['tab' => 'drive', 'drive_brand' => $driveBrand->id]) }}">{{ $driveBrand->name }}</a>@endif
@@ -8,11 +8,13 @@
     @if ($errors->any() && old('form_kind') === 'drive')<div class="drive-notice" role="alert">{{ $errors->first() }}</div>@endif
     @if ($drivePackage)
         @include('drive.package')
+    @elseif ($team)
+        @include('team.drive-library')
     @else
         <header class="drive-heading">
             <div class="drive-heading-identity">
                 @if ($driveBrand)<span class="drive-brand-avatar">@if ($driveBrand->logo_path)<img src="{{ $driveBrand->logoUrl() }}" alt="">@else{{ $driveBrand->initials() }}@endif</span>@endif
-                <div><span class="dashboard-eyebrow">HASIL UNGGAHAN TIM</span><h2 id="drive-title">{{ $driveFolder?->name ?? $driveBrand?->name ?? 'My Drive' }}</h2><p>Preview gambar dan video, lihat jadwal publish, lalu salin caption. Semua unggahan tersimpan di sini.</p></div>
+                <div><span class="dashboard-eyebrow">HASIL UNGGAHAN TIM</span><h2 id="drive-title">{{ $driveFolder?->name ?? $driveBrand?->name ?? 'My Drive' }}</h2><p>{{ $team ? 'Preview materi yang sudah diserahkan, unduh file, lalu salin caption.' : 'Preview gambar dan video, lihat jadwal publish, lalu salin caption. Semua unggahan tersimpan di sini.' }}</p></div>
             </div>
             @if ($driveBrand) @can('manage-drive')<button class="btn" type="button" data-open-modal="drive-folder-modal" data-drive-new-folder>Folder baru</button>@endcan @endif
         </header>
@@ -30,10 +32,10 @@
             @else<input type="hidden" name="drive_view" value="{{ $driveView }}">@endif
             <label class="sr-only" for="drive-search">{{ $brandListing ? 'Cari brand di Drive' : 'Cari konten atau file' }}</label>
             <input id="drive-search" type="search" name="drive_q" value="{{ $driveQuery }}" maxlength="120" placeholder="{{ $brandListing ? 'Cari brand…' : 'Cari judul, file, atau caption…' }}">
-            @if ($driveBrand)<label class="sr-only" for="drive-status">Status paket</label><select id="drive-status" name="drive_status"><option value="">Semua status</option><option value="draft" @selected($driveStatus === 'draft')>Belum siap publish</option><option value="ready" @selected($driveStatus === 'ready')>Siap publish</option></select>@endif
+            @if ($driveBrand && (!$team || auth()->user()->isSuperAdmin()))<label class="sr-only" for="drive-status">Status paket</label><select id="drive-status" name="drive_status"><option value="">Semua status</option><option value="draft" @selected($driveStatus === 'draft')>Belum siap publish</option><option value="ready" @selected($driveStatus === 'ready')>Siap publish</option></select>@endif
             <button class="btn" type="submit">Cari</button>
             @if ($driveQuery !== '' || $driveStatus !== '')<a class="drive-clear-search" href="{{ route('brands.index', array_filter(['tab' => 'drive', 'drive_brand' => $driveBrand?->id, 'drive_folder' => $driveFolder?->id, 'drive_view' => $driveView])) }}">Reset</a>@endif
-            <span class="drive-toolbar-hint">{{ $brandListing ? 'Folder mengikuti brand secara otomatis' : ($driveQuery && $driveBrand ? 'Pencarian mencakup semua folder brand ini' : 'Semua anggota dapat preview') }}</span>
+            <span class="drive-toolbar-hint">{{ $brandListing ? 'Folder mengikuti brand secara otomatis' : ($driveQuery && $driveBrand ? 'Pencarian mencakup semua folder brand ini' : ($team ? 'Materi yang sudah diserahkan' : 'Semua anggota dapat preview')) }}</span>
         </form>
         @if ($brandListing)
             <div class="drive-brand-grid">
@@ -53,7 +55,7 @@
             <div class="drive-package-grid">
                 @forelse ($drivePackages as $packet)
                     @include('drive.card')
-                @empty<div class="drive-empty"><span class="icon"><svg><use href="#i-folder"/></svg></span><h3>{{ $driveQuery || $driveStatus ? 'Konten tidak ditemukan.' : ($driveView === 'ready' ? 'Belum ada konten siap publish.' : 'Belum ada hasil unggahan.') }}</h3><p>{{ $driveQuery || $driveStatus ? 'Coba kata kunci lain atau reset pencarian.' : 'Materi tampil di My Drive setelah PIC mengunggah file melalui tab Upload Konten.' }}</p>
+                @empty<div class="drive-empty"><span class="icon"><svg><use href="#i-folder"/></svg></span><h3>{{ $driveQuery || $driveStatus ? 'Konten tidak ditemukan.' : ($driveView === 'ready' ? 'Belum ada konten siap publish.' : 'Belum ada hasil unggahan.') }}</h3><p>{{ $driveQuery || $driveStatus ? 'Coba kata kunci lain atau reset pencarian.' : 'Materi tampil di My Drive setelah Cam-Edit mengunggah file melalui tab Upload Konten.' }}</p>
                     @can('manage-drive')<a class="btn" href="{{ route('brands.index', ['tab' => 'upload']) }}">Buka Upload Konten</a>@endcan
                 </div>@endforelse
             </div>

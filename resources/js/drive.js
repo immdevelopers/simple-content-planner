@@ -221,7 +221,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (copyButton) {
             const field = document.getElementById(copyButton.dataset.driveCopy);
             const status = copyButton.closest('.drive-caption').querySelector('[data-drive-copy-status]');
-            if (!field.value) { status.textContent = 'Caption belum diisi PIC.'; return; }
+            if (!field.value) { status.textContent = 'Caption belum diisi Cam-Edit.'; return; }
             const copied = await copyPlainText(field.value, field);
             status.textContent = copied ? 'Caption berhasil disalin.' : 'Teks dipilih. Tekan Ctrl+C atau salin dari menu perangkat.';
         }
@@ -237,12 +237,57 @@ document.addEventListener('DOMContentLoaded', () => {
     dialog?.addEventListener('close', () => { body.replaceChildren(); });
     dialog?.addEventListener('click', (event) => { if (event.target === dialog) dialog.close(); });
 
+    const captionForm = document.querySelector('[data-drive-caption-form]');
+    const caption = captionForm?.elements.caption;
+    const captionKey = captionForm ? 'imm-drive-caption:' + captionForm.dataset.driveCaptionForm : null;
+    const captionDirty = () => caption && caption.value !== caption.defaultValue;
+    if (caption && captionKey) {
+        const reminder = document.querySelector('[data-drive-caption-reminder]');
+        const unsaved = captionForm.querySelector('[data-drive-caption-unsaved]');
+        const handoff = document.querySelector('form[action$="/handoff"]');
+        const updateCaptionState = () => {
+            if (reminder) reminder.hidden = !captionDirty();
+            if (unsaved) unsaved.hidden = !captionDirty();
+            const action = handoff?.querySelector('button[type=submit]');
+            if (action && !document.querySelector('[data-drive-upload][aria-busy=true]')) action.disabled = Boolean(captionDirty());
+        };
+        try {
+            const draft = sessionStorage.getItem(captionKey);
+            if (draft !== null) {
+                sessionStorage.removeItem(captionKey);
+                caption.value = draft;
+            }
+        } catch { /* Forms still work when browser storage is unavailable. */ }
+        caption.addEventListener('input', updateCaptionState);
+        updateCaptionState();
+    }
+
+    document.querySelectorAll('[data-drive-jump]').forEach((link) => {
+        link.addEventListener('click', () => {
+            const target = document.getElementById(link.hash.slice(1));
+            if (target?.tagName === 'DETAILS') target.open = true;
+        });
+    });
+
+    const preserveCaption = () => {
+        if (!captionKey || !captionDirty()) return;
+        try { sessionStorage.setItem(captionKey, caption.value); } catch { /* Upload retry does not depend on browser storage. */ }
+    };
+
     document.querySelectorAll('[data-drive-upload]').forEach((form) => {
-        form.querySelector('input[type=file]').addEventListener('change', () => uploadRetries.delete(form));
+        const input = form.querySelector('input[type=file]');
+        const picked = form.querySelector('[data-drive-picked]');
+        input.addEventListener('change', () => {
+            uploadRetries.delete(form);
+            if (!picked) return;
+            const files = [...input.files];
+            picked.textContent = files.length
+                ? files.length + ' file dipilih · ' + files.slice(0, 2).map(file => file.name).join(', ') + (files.length > 2 ? ' +' + (files.length - 2) : '')
+                : 'Belum ada file dipilih.';
+        });
         form.addEventListener('submit', async (event) => {
             event.preventDefault();
             if (document.querySelector('[data-drive-upload][aria-busy=true]')) return;
-            const input = form.querySelector('input[type=file]');
             const files = uploadRetries.get(form) || [...input.files];
             if (!files.length) return;
             const progressArea = form.querySelector('.drive-upload-progress');
@@ -275,7 +320,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 form.removeAttribute('aria-busy');
                 locked.forEach(({control, disabled}) => { control.disabled = disabled; });
             }
-            if (!failed.length) { uploadRetries.delete(form); progress.value = 100; status.textContent = 'Semua file tersimpan. Memuat paket…'; window.location.reload(); return; }
+            if (!failed.length) { uploadRetries.delete(form); progress.value = 100; status.textContent = 'Semua file tersimpan. Memuat paket…'; preserveCaption(); window.location.reload(); return; }
             uploadRetries.set(form, failed.map(({file}) => file));
             progress.value = (total - failed.reduce((bytes, {file}) => bytes + file.size, 0)) / Math.max(1, total) * 100;
             try {
@@ -285,7 +330,7 @@ document.addEventListener('DOMContentLoaded', () => {
             } catch { /* The retry list also works in browsers that cannot replace a FileList. */ }
             status.textContent = `${files.length - failed.length} file tersimpan. ${failed.length} gagal: ${failed.map(({ file, message }) => `${file.name} — ${message}`).join('; ')}. Tombol Upload akan mencoba file yang gagal saja.`;
             let reload = progressArea.querySelector('button');
-            if (!reload) { reload = document.createElement('button'); reload.type = 'button'; reload.className = 'btn'; reload.textContent = 'Lihat file tersimpan'; reload.addEventListener('click', () => window.location.reload()); progressArea.append(reload); }
+            if (!reload) { reload = document.createElement('button'); reload.type = 'button'; reload.className = 'btn'; reload.textContent = 'Lihat file tersimpan'; reload.addEventListener('click', () => { preserveCaption(); window.location.reload(); }); progressArea.append(reload); }
         });
     });
     window.addEventListener('beforeunload', (event) => { if (document.querySelector('[data-drive-upload][aria-busy=true]')) { event.preventDefault(); event.returnValue = ''; } });

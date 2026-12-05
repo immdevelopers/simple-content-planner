@@ -2,7 +2,9 @@
 
 My Drive is the shared handoff space for final social media assets. Every brand automatically has a virtual root folder, following the existing brand name and logo. No separate folder creation or synchronization is required when a brand is created or renamed.
 
-The **Upload Konten** dashboard tab sits before **My Drive**. PIC / Super Admin create and prepare packages in Upload Konten; empty drafts remain there. My Drive lists packages after at least one file has been uploaded. Uploaded Draft packages are visible for preview, while Uploader downloads still require ready status. Marking a package ready opens its My Drive reading view; returning it to Draft opens its preparation view.
+With team workflow enabled, Super Admin and Uploader can browse My Drive. Uploader sees handed-off packages, including published packages and legacy packages already marked ready. Cam-Edit prepares and previews assigned material through Upload Konten. A workflow handoff releases its active package and creates the publication assignment in one transaction. The shared-access table below describes the legacy mode.
+
+The **Upload Konten** dashboard tab sits before **My Drive**. Cam-Edit / Super Admin create and prepare packages in Upload Konten; empty drafts remain there. My Drive lists packages after at least one file has been uploaded. Uploaded Draft packages are visible for preview, while Uploader downloads still require ready status. Marking a package ready opens its My Drive reading view; returning it to Draft opens its preparation view.
 
 Opening a result in My Drive shows images or a video player in place, with thumbnail navigation, caption copy, publish date/time, and destination platforms alongside it. Preparing files, editing caption, slide ordering, and ready-state controls stay in Upload Konten. All active account roles can view both tabs; write/download permissions remain enforced by the server.
 
@@ -10,7 +12,7 @@ Suggested structure: **Brand → month / campaign folder → content package**. 
 
 ## Roles and handoff
 
-| Action | Super Admin | Copywriter | PIC Konten | Uploader |
+| Action | Super Admin | Copywriter | Cam-Edit | Uploader |
 | --- | --- | --- | --- | --- |
 | Browse all folders, packages, captions; play / preview supported files | Yes | Yes | Yes | Yes |
 | Copy captions | Yes | Yes | Yes | Yes |
@@ -31,9 +33,9 @@ Uploader is an additional account role available in Pengaturan. It does not gran
 
 The month selector includes months with planner content; the content list is fetched for the selected brand and month without the old 300-record limit. Switching brand changes the destination Drive folder and clears the previous content selection. Caption text stays in the form. Loading/error states disable saving until a valid selection is available, with a retry control for failed requests.
 
-Planner edits synchronize title, format, date/time and platforms into linked packages. Caption and original files remain in Drive. A format change returns the package to Draft for PIC to review its assets. Deleting a planner leaves the package, files and last synchronized metadata intact. Legacy packages without a planner link are preserved and can be linked through Edit Paket; existing links are backfilled by the synchronization migration. Existing packages stay in their brand when edited, and optional custom-folder selection remains available.
+Planner edits synchronize title, format, date/time and platforms into linked packages. Caption and original files remain in Drive. A format change returns the package to Draft for Cam-Edit to review its assets. Deleting a planner leaves the package, files and last synchronized metadata intact. Legacy packages without a planner link are preserved and can be linked through Edit Paket; existing links are backfilled by the synchronization migration. Existing packages stay in their brand when edited, and optional custom-folder selection remains available.
 
-Packages start as **Draft**. PIC marks them **Siap publish** after checking the material. Ready packages require at least one main file and a caption (except Other). Video requires a video asset plus thumbnail; carousel requires at least two images; Single requires main images. Story accepts images, videos, or both, with at least one main asset. Every referenced file must exist. Ready packages are locked against changes until PIC / Admin returns them to Draft. This is a file handoff; no automatic posting to social platforms occurs.
+Packages start as **Draft**. Cam-Edit marks them **Siap publish** after checking the material. Ready packages require at least one main file and a caption (except Other). Video requires a video asset plus thumbnail; carousel requires at least two images; Single requires main images. Story accepts images, videos, or both, with at least one main asset. Every referenced file must exist. Ready packages are locked against changes until Cam-Edit / Admin returns them to Draft. This is a file handoff; no automatic posting to social platforms occurs.
 
 ## Files and storage
 

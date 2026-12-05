@@ -55,6 +55,7 @@ class DriveController extends Controller
 
     public function plannerOptions(Request $request, Brand $brand, DrivePlannerSelection $selection)
     {
+        abort_if(\App\Models\TeamWorkflow::enabled() && ! $request->user()->isSuperAdmin(), 403);
         $request->validate(['month' => ['nullable', 'string', 'regex:/^(20\d{2}|2100)-(0[1-9]|1[0-2])$/D']]);
 
         return response()->json($selection->options($brand, $request->query('month')), 200, ['Cache-Control' => 'private, no-store']);
@@ -88,6 +89,7 @@ class DriveController extends Controller
 
     public function storePackage(DrivePackageRequest $request, Brand $brand)
     {
+        abort_if(\App\Models\TeamWorkflow::enabled(), 403, 'Buat paket dari tugas produksi.');
         $package = DB::transaction(fn () => $brand->drivePackages()->create([...$request->packageData(), 'created_by' => $request->user()->id, 'status' => 'draft']));
 
         return redirect()->to($package->preparationUrl())->with('success', 'Konten dipilih. Selanjutnya unggah file final dan lengkapi caption.');
@@ -98,6 +100,12 @@ class DriveController extends Controller
         DB::transaction(function () use ($request, $drivePackage): void {
             $data = $request->packageData();
             $package = DrivePackage::lockForUpdate()->findOrFail($drivePackage->id);
+            if (\App\Models\TeamWorkflow::enabled()) {
+                $this->authorize('update', $package);
+                abort_if($package->teamWorkflow && (int) $data['content_plan_id'] !== $package->content_plan_id, 403);
+                abort_if(! $package->teamWorkflow && \App\Models\TeamWorkflow::where('content_plan_id', $data['content_plan_id'])->exists(), 403);
+                abort_if(! $request->user()->isSuperAdmin() && (int) ($data['folder_id'] ?? null) !== (int) $package->folder_id, 403);
+            }
             $this->draft($package);
             $package->update($data);
         });
@@ -108,11 +116,14 @@ class DriveController extends Controller
     public function state(Request $request, DrivePackage $drivePackage)
     {
         $this->authorize('update', $drivePackage);
+        abort_if(\App\Models\TeamWorkflow::enabled() && $drivePackage->teamWorkflow, 403, 'Gunakan serah terima dari tugas.');
         if (! in_array($request->input('state'), ['draft', 'ready'], true)) {
             return $this->problem($drivePackage->preparationUrl(), 'Status paket tidak valid.');
         }
         $message = DB::transaction(function () use ($request, $drivePackage) {
             $package = DrivePackage::lockForUpdate()->with('files')->findOrFail($drivePackage->id);
+            $this->authorize('update', $package);
+            abort_if(\App\Models\TeamWorkflow::enabled() && $package->teamWorkflow, 403, 'Gunakan serah terima dari tugas.');
             if ($request->input('state') === 'ready') {
                 foreach (app(DriveReadiness::class)->checks($package) as $check) {
                     if (! $check['met']) {
@@ -129,7 +140,7 @@ class DriveController extends Controller
             return $this->problem($drivePackage->preparationUrl(), $message);
         }
 
-        return redirect()->to($request->input('state') === 'ready' ? $drivePackage->browserUrl() : $drivePackage->preparationUrl())->with('success', $request->input('state') === 'ready' ? 'Paket siap publish. Uploader dapat mengunduhnya.' : 'Paket kembali ke Draft dan dapat diedit PIC.');
+        return redirect()->to($request->input('state') === 'ready' ? $drivePackage->browserUrl() : $drivePackage->preparationUrl())->with('success', $request->input('state') === 'ready' ? 'Paket siap publish. Uploader dapat mengunduhnya.' : 'Paket kembali ke Draft dan dapat diedit Cam-Edit.');
     }
 
     public function upload(DriveUploadRequest $request, DrivePackage $drivePackage)
@@ -137,6 +148,9 @@ class DriveController extends Controller
         try {
             app(DriveFileUploadService::class)->store($drivePackage, $request->user(), $request->file('files'), $request->validated('kind'));
         } catch (Throwable $exception) {
+            if ($exception instanceof \Illuminate\Auth\Access\AuthorizationException) {
+                throw $exception;
+            }
             if ($exception instanceof ValidationException) {
                 if ($request->expectsJson()) {
                     throw $exception;
@@ -158,6 +172,7 @@ class DriveController extends Controller
     {
         DB::transaction(function () use ($request, $drivePackage): void {
             $package = DrivePackage::lockForUpdate()->findOrFail($drivePackage->id);
+            $this->authorize('update', $package);
             $this->draft($package);
             foreach ($request->validated('items') as $item) {
                 $package->files()->whereKey($item['id'])->update(collect($item)->only('position', 'kind', 'label', 'notes')->all());
@@ -182,6 +197,7 @@ class DriveController extends Controller
         }
         DB::transaction(function () use ($driveFile): void {
             $package = DrivePackage::lockForUpdate()->findOrFail($driveFile->drive_package_id);
+            $this->authorize('update', $package);
             $this->draft($package);
             $this->cleanup->queue([$driveFile->path], 'drive');
             $driveFile->delete();
@@ -200,12 +216,15 @@ class DriveController extends Controller
     public function destroyPackage(Request $request, DrivePackage $drivePackage)
     {
         $this->authorize('update', $drivePackage);
+        abort_if(\App\Models\TeamWorkflow::enabled() && $drivePackage->teamWorkflow, 403, 'Paket aktif terhubung dengan tugas.');
         if ($drivePackage->status !== 'draft' && ! $request->user()->isSuperAdmin()) {
             return $this->problem($drivePackage->preparationUrl(), 'Jadikan paket Draft sebelum menghapusnya.');
         }
         $url = $drivePackage->folder?->browserUrl() ?? route('brands.index', ['tab' => 'drive', 'drive_brand' => $drivePackage->brand_id]);
         DB::transaction(function () use ($request, $drivePackage): void {
             $package = DrivePackage::lockForUpdate()->findOrFail($drivePackage->id);
+            $this->authorize('update', $package);
+            abort_if(\App\Models\TeamWorkflow::enabled() && $package->teamWorkflow, 403, 'Paket aktif terhubung dengan tugas.');
             if ($package->status !== 'draft' && ! $request->user()->isSuperAdmin()) {
                 $this->draft($package);
             }

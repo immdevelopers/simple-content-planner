@@ -1,12 +1,18 @@
 # Environment planner yang aktif
 
-Aplikasi memakai alur Ringkasan → Brand → workspace / editor konten, dengan Kalender lintas brand dan tab Pengaturan akun. Semua akun aktif melihat workspace yang sama. Tindakan tulis mengikuti peran Super Admin, Copywriter, PIC Konten, atau Uploader. My Drive menyediakan folder brand dan paket materi siap publish; lihat [panduan My Drive](my-drive.md) untuk alur PIC → Uploader dan matriks akses Drive. Modul Ruang Produksi, joblist, dan approval terpisah tetap tidak aktif.
+Aplikasi memakai alur Ringkasan → Brand → workspace / editor konten, dengan Kalender lintas brand dan tab Pengaturan akun. Semua akun aktif melihat workspace yang sama. Tindakan tulis mengikuti peran Super Admin, Copywriter, Cam-Edit, atau Uploader. My Drive menyediakan folder brand dan paket materi siap publish; lihat [panduan My Drive](my-drive.md) untuk alur Cam-Edit → Uploader dan matriks akses Drive. Modul Ruang Produksi, joblist, dan approval terpisah tetap tidak aktif.
 
 ## Akun dan hak akses
 
+### Alur kerja tim
+
+Di lingkungan uji, jalankan migrasi lalu set `TEAM_WORKFLOW_ENABLED=true`. Pengaturan ini menambahkan My Space serta memberlakukan akses per role dan penugasan. Sebelum aktivasi produksi, cadangkan database dan storage bersama, verifikasi akses media privat, dan buat akun personel melalui Pengaturan dengan alamat login yang sudah disepakati. Jalankan Laravel scheduler tiap menit untuk pengingat. Lonceng memperbarui notifikasi akun tiap empat detik saat halaman aktif, dan membuka notifikasi akan menandainya dibaca. Perintah Artisan team:remind dapat dipakai untuk memeriksa pengingat secara lokal.
+
+Planner lama dan paket Drive dipertahankan oleh migrasi. Iboy dapat memilih **My Space → Perlu ditinjau** untuk menugaskan planner tanpa PIC atau memilih paket lama sebagai paket aktif. Paket lama yang telah siap dan masih valid dapat diteruskan dengan menetapkan Uploader. Sebelum mengubah konfigurasi pada instalasi yang sudah menjalankan mode tim, gunakan mode pemeliharaan dan pastikan prosedur pemulihan database, berkas, dan aturan akses sudah diuji.
+
 Tab Pengaturan menyediakan akun dan peran. Super Admin dapat menambah anggota dengan email login, password awal, peran, dan status aktif; mengedit akun; serta mengganti password. Mengosongkan password pada edit mempertahankan password lama. Akun dinonaktifkan tanpa menghapus brand atau planner. Tidak ada registrasi publik atau pengiriman kredensial otomatis.
 
-| Aksi | Super Admin | Copywriter | PIC Konten | Uploader |
+| Aksi | Super Admin | Copywriter | Cam-Edit | Uploader |
 | --- | --- | --- | --- | --- |
 | Lihat semua brand, kalender, detail, media, PDF & Drive | Ya | Ya | Ya | Ya |
 | Buat / edit planner, script, catatan, media | Ya | Ya | Tidak | Tidak |
@@ -16,7 +22,7 @@ Tab Pengaturan menyediakan akun dan peran. Super Admin dapat menambah anggota de
 | Hapus planner; buat / edit / hapus brand | Ya | Tidak | Tidak | Tidak |
 | Tambah / edit / aktifkan akun, peran, password | Ya | Tidak | Tidak | Tidak |
 
-Perubahan email, password, peran, atau status mencabut sesi database dan remember-token akun terkait. Perubahan email/password sendiri meminta login kembali. Minimal satu Super Admin aktif harus tersedia; perubahan peran/status diri sendiri dilakukan oleh Super Admin lain. Migrasi memberi peran Super Admin kepada akun aktif utama yang sudah ada; akun baru tanpa peran eksplisit mendapat PIC. Seeder mempertahankan akun yang sudah ada. Password baru/reset minimal 10 karakter, berisi huruf dan angka, dengan batas panjang yang aman bagi hashing.
+Perubahan email, password, peran, atau status mencabut sesi database dan remember-token akun terkait. Perubahan email/password sendiri meminta login kembali. Minimal satu Super Admin aktif harus tersedia; perubahan peran/status diri sendiri dilakukan oleh Super Admin lain. Migrasi memberi peran Super Admin kepada akun aktif utama yang sudah ada; akun baru tanpa peran eksplisit mendapat Cam-Edit. Seeder mempertahankan akun yang sudah ada. Password baru/reset minimal 10 karakter, berisi huruf dan angka, dengan batas panjang yang aman bagi hashing.
 
 ## Menjalankan server
 
@@ -72,4 +78,4 @@ Penghapusan brand/konten dan penggantian media mencatat file yang harus dibersih
 
 QA juga memeriksa pemulihan form setelah validasi gagal: mode edit tetap mengarah ke record yang sama, rich text dan platform dipertahankan, media tersimpan tetap tersedia, dan form tambah dibuka dalam keadaan baru. File upload baru perlu dipilih ulang setelah halaman dimuat ulang. Batas tanggal mengikuti kalender aplikasi: 1 Januari 2000 sampai 31 Desember 2100.
 
-Form status selesai mengirim nilai tujuan `is_made` secara eksplisit agar konfirmasi ulang dari PIC lain tidak membalik status. Nilai platform formulir dinormalisasi menjadi boolean saat disimpan; editor tetap membaca nilai lama `"0"`/`"1"` dengan benar. Request JSON dari akun nonaktif mendapatkan HTTP 403, sedangkan navigasi biasa diarahkan ke login.
+Form status selesai mengirim nilai tujuan `is_made` secara eksplisit agar konfirmasi ulang dari Cam-Edit lain tidak membalik status. Nilai platform formulir dinormalisasi menjadi boolean saat disimpan; editor tetap membaca nilai lama `"0"`/`"1"` dengan benar. Request JSON dari akun nonaktif mendapatkan HTTP 403, sedangkan navigasi biasa diarahkan ke login.

@@ -15,7 +15,7 @@ use Illuminate\Notifications\Notifiable;
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable
 {
-    public const ROLES = ['super_admin' => 'Super Admin', 'copywriter' => 'Copywriter', 'pic' => 'PIC Konten', 'uploader' => 'Uploader'];
+    public const ROLES = ['super_admin' => 'Super Admin', 'copywriter' => 'Copywriter', 'pic' => 'Cam-Edit', 'uploader' => 'Uploader'];
 
     public function canManageDrive(): bool
     {

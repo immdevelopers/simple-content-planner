@@ -16,7 +16,7 @@ class ContentPlanStatusController extends Controller
         $request->validate(['is_made' => ['sometimes', 'required', 'boolean']]);
         $made = DB::transaction(function () use ($request, $contentPlan): bool {
             $plan = ContentPlan::lockForUpdate()->findOrFail($contentPlan->id);
-            // Explicit intent is safe to retry and cannot undo another PIC's confirmation.
+            // Explicit intent is safe to retry and cannot undo another Cam-Edit's confirmation.
             $plan->update(['is_made' => $request->has('is_made') ? $request->boolean('is_made') : ! $plan->is_made]);
 
             return $plan->is_made;

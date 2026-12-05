@@ -4,7 +4,11 @@ namespace App\Http\Controllers;
 
 use App\Models\Brand;
 use App\Models\ContentPlan;
+use App\Models\TeamWorkflow;
+use App\Models\User;
+use App\Support\PlannerNavigation;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
@@ -13,11 +17,21 @@ class BrandWorkspaceController extends Controller
     public function show(Request $request, Brand $brand): View
     {
         $this->authorize('view', $brand);
+        $user = $request->user();
+        $team = TeamWorkflow::enabled();
+        $tabs = PlannerNavigation::tabs($user, $team);
+        $uploaders = $team && $user->isSuperAdmin()
+            ? User::where('role', 'uploader')->where('is_active', true)->orderBy('name')->get(['id','name'])
+            : collect();
+        $visiblePlans = $brand->contentPlans();
+        if ($team && ! $user->isSuperAdmin()) {
+            $visiblePlans->whereHas('teamWorkflow', fn ($work) => $work->where('writer_id', $user->id));
+        }
 
         $now = CarbonImmutable::now('Asia/Jakarta');
         $defaultPeriod = $request->hasAny(['year', 'month'])
             ? $now
-            : $this->defaultPeriod($brand, $now);
+            : $this->defaultPeriod($visiblePlans, $now);
         $year = min(max($request->integer('year', $defaultPeriod->year), 2000), 2100);
         $month = min(max($request->integer('month', $defaultPeriod->month), 1), 12);
         $contentTypes = $brand->contentTypes()->get();
@@ -32,9 +46,9 @@ class BrandWorkspaceController extends Controller
             ? $request->query('status')
             : 'semua';
 
-        $monthPlans = $brand->contentPlans()
+        $monthPlans = (clone $visiblePlans)
             ->forMonth($year, $month)
-            ->with('images')
+            ->with($team ? ['images', 'teamWorkflow'] : ['images'])
             ->get();
 
         $plans = $monthPlans
@@ -74,7 +88,7 @@ class BrandWorkspaceController extends Controller
             ];
         });
 
-        $upcomingNotices = $brand->contentPlans()
+        $upcomingNotices = (clone $visiblePlans)
             ->whereDate('posting_date', '>=', $now->toDateString())
             ->orderBy('posting_date')
             ->orderBy('posting_time')
@@ -100,16 +114,19 @@ class BrandWorkspaceController extends Controller
             'view',
             'contentTypes',
             'contentTypeLabels',
+            'team',
+            'tabs',
+            'uploaders',
         ));
     }
 
-    private function defaultPeriod(Brand $brand, CarbonImmutable $today): CarbonImmutable
+    private function defaultPeriod(HasMany $plans, CarbonImmutable $today): CarbonImmutable
     {
-        $postingDate = $brand->contentPlans()
+        $postingDate = (clone $plans)
             ->whereDate('posting_date', '>=', $today->toDateString())
             ->orderBy('posting_date')
             ->value('posting_date')
-            ?? $brand->contentPlans()->latest('posting_date')->value('posting_date');
+            ?? (clone $plans)->latest('posting_date')->value('posting_date');
 
         return $postingDate
             ? CarbonImmutable::parse($postingDate, 'Asia/Jakarta')

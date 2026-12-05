@@ -15,6 +15,7 @@ class UpdateContentPlanRequest extends StoreContentPlanRequest
     {
         return [
             ...parent::rules(),
+            ...(\App\Models\TeamWorkflow::enabled() ? ['workflow_version' => ['required', 'integer', 'min:0']] : []),
             'retain_images' => ['nullable', 'array'],
             'retain_images.*' => [
                 'integer',

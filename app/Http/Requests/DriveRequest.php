@@ -6,6 +6,12 @@ class DriveRequest extends PlannerFormRequest
 {
     public function authorize(): bool
     {
+        if (\App\Models\TeamWorkflow::enabled()) {
+            $package = $this->route('drivePackage');
+
+            return $package ? $this->user()->can('update', $package) : $this->user()->isSuperAdmin();
+        }
+
         return $this->user()?->canManageDrive() ?? false;
     }
 

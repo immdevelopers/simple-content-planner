@@ -7,7 +7,9 @@ use App\Http\Requests\UpdateBrandRequest;
 use App\Models\Brand;
 use App\Models\ContentPlan;
 use App\Models\DriveFile;
+use App\Models\TeamWorkflow;
 use App\Models\User;
+use App\Support\PlannerNavigation;
 use App\Services\DriveBrowser;
 use App\Services\IndonesianHolidays;
 use App\Services\MediaCleanupService;
@@ -25,9 +27,19 @@ class BrandController extends Controller
 
     public function index(Request $request, IndonesianHolidays $holidays, DriveBrowser $drive): View
     {
+        $user = $request->user();
+        $team = TeamWorkflow::enabled();
+        $tabs = PlannerNavigation::tabs($user, $team);
+        if ($team) {
+            abort_if(in_array($request->query('tab'), ['space', 'brand', 'upload', 'drive', 'settings'], true) && ! isset($tabs[$request->query('tab')]), 403);
+        }
+        $tab = $request->query('tab');
+        $activeTab = is_string($tab) && isset($tabs[$tab]) ? $tab : 'overview';
+
         $brands = Brand::query()
-            ->withCount('contentPlans', 'drivePackages', 'driveFolders')
-            ->withCount(['drivePackages as drive_ready_count' => fn ($q) => $q->whereHas('files')->where('status', 'ready'), 'drivePackages as drive_draft_count' => fn ($q) => $q->whereHas('files')->where('status', 'draft')])
+            ->withCount('contentPlans', 'driveFolders')
+            ->withCount(['drivePackages' => fn ($q) => $q->when($team && ! $user->isSuperAdmin(), fn ($q) => $q->where('status', 'ready'))])
+            ->withCount(['drivePackages as drive_ready_count' => fn ($q) => $q->whereHas('files')->where('status', 'ready'), 'drivePackages as drive_draft_count' => fn ($q) => $q->whereHas('files')->where('status', 'draft')->when($team && ! $user->isSuperAdmin(), fn ($q) => $q->whereRaw('1 = 0'))])
             ->latest()
             ->get();
 
@@ -42,7 +54,8 @@ class BrandController extends Controller
             }
         }
 
-        $today = CarbonImmutable::now('Asia/Jakarta')->startOfDay();
+        $clock = CarbonImmutable::now('Asia/Jakarta');
+        $today = $clock->startOfDay();
         $period = $request->query('period');
         $calendarMonth = is_string($period) && preg_match('/^(20\d{2}|2100)-(0[1-9]|1[0-2])$/D', $period)
             ? CarbonImmutable::createFromFormat('!Y-m', $period, 'Asia/Jakarta')
@@ -54,7 +67,7 @@ class BrandController extends Controller
             ->whereIn('brand_id', $brands->modelKeys())
             ->whereDate('posting_date', '>=', $gridStart->toDateString())
             ->whereDate('posting_date', '<=', $gridEnd->toDateString())
-            ->with('brand.contentTypes')
+            ->with($team ? ['brand.contentTypes', 'teamWorkflow'] : ['brand.contentTypes'])
             ->orderBy('posting_date')
             ->orderBy('posting_time')
             ->orderBy('id')
@@ -70,14 +83,15 @@ class BrandController extends Controller
                 'time' => $plan->posting_time ? substr((string) $plan->posting_time, 0, 5) : '',
                 'type' => $plan->type_label,
                 'is_made' => $plan->is_made,
+                ...($team ? $this->teamCalendarData($plan, $user, $clock) : []),
                 'platforms' => collect($plan->platforms)->filter()->keys()->values()->all(),
-                'preview_url' => route('contents.preview', $plan),
+                'preview_url' => route($team ? 'contents.detail' : 'contents.preview', $plan),
                 'detail_url' => route('contents.detail', $plan),
-                'workspace_url' => route('brands.workspace', [
+                'workspace_url' => $user->can('view', $plan->brand) ? route('brands.workspace', [
                     'brand' => $plan->brand_id,
                     'year' => $plan->posting_date->year,
                     'month' => $plan->posting_date->month,
-                ]),
+                ]) : null,
             ]);
         $plansByDate = $calendarPlans->groupBy('date');
         $calendarDays = collect();
@@ -99,11 +113,12 @@ class BrandController extends Controller
         $nextCalendarPlans = $canShowNextMonth
             ? ContentPlan::query()->whereIn('brand_id', $brands->modelKeys())
                 ->forMonth($nextCalendarMonth->year, $nextCalendarMonth->month)
-                ->with('brand.contentTypes')->orderBy('posting_date')->orderBy('posting_time')->get()
+                ->with($team ? ['brand.contentTypes', 'teamWorkflow'] : ['brand.contentTypes'])->orderBy('posting_date')->orderBy('posting_time')->get()
                 ->map(fn (ContentPlan $plan) => [
                     'brand_id' => $plan->brand_id, 'brand' => $plan->brand->name,
                     'date' => $plan->posting_date->toDateString(), 'headline' => $plan->headline,
                     'type' => $plan->type_label, 'is_made' => $plan->is_made,
+                    ...($team ? $this->teamCalendarData($plan, $user, $clock) : []),
                     'platforms' => collect($plan->platforms)->filter()->keys()->values()->all(),
                 ])
             : collect();
@@ -120,27 +135,59 @@ class BrandController extends Controller
         $studioTodayPlans = ContentPlan::query()
             ->whereIn('brand_id', $brands->modelKeys())
             ->whereDate('posting_date', $today->toDateString())
+            ->when($team && $activeTab === 'overview', fn ($query) => $query->with('brand:id,name', 'teamWorkflow'))
             ->orderBy('posting_time')
             ->orderBy('id')
-            ->get(['id', 'headline', 'posting_time'])
+            ->get(['id', 'headline', 'posting_date', 'posting_time', 'brand_id', 'is_made'])
             ->map(fn (ContentPlan $plan) => [
                 'headline' => $plan->headline,
                 'time' => $plan->posting_time ? substr((string) $plan->posting_time, 0, 5) : '',
-                'preview_url' => route('contents.preview', $plan),
+                'preview_url' => route($team ? 'contents.detail' : 'contents.preview', $plan),
+                ...($team && $activeTab === 'overview' ? [
+                    'brand' => $plan->brand->name,
+                    ...$this->teamCalendarData($plan, $user, $clock),
+                ] : []),
             ]);
         $studioWeeks = collect(range(1, (int) ceil($calendarMonth->daysInMonth / 7)))
             ->map(function (int $week) use ($studioPlans, $calendarMonth): array {
                 $start = ($week - 1) * 7 + 1;
                 $end = min($week * 7, $calendarMonth->daysInMonth);
+                $plans = $studioPlans->filter(fn (array $plan) => (int) substr($plan['date'], 8, 2) >= $start && (int) substr($plan['date'], 8, 2) <= $end);
 
                 return [
                     'start' => $start,
                     'end' => $end,
-                    'count' => $studioPlans->filter(fn (array $plan) => (int) substr($plan['date'], 8, 2) >= $start && (int) substr($plan['date'], 8, 2) <= $end)->count(),
+                    'count' => $plans->count(),
+                    'published' => $plans->where('stage', 'published')->count(),
                 ];
             });
 
-        return view('brands.index', [...compact('brands', 'today', 'calendarMonth', 'calendarPlans', 'calendarDays', 'calendarStats', 'studioPlans', 'studioTodayPlans', 'studioWeeks', 'nextCalendarMonth', 'canShowNextMonth', 'nextCalendarPlans', 'nextCalendarDays', 'calendarHolidays', 'holidaySource', 'accounts', 'editingAccount', 'accountSearch'), ...$drive->data($request)]);
+        $driveData = ! $team || isset($tabs['drive']) || isset($tabs['upload']) ? $drive->data($request) : [];
+        $teamData = $team ? app(\App\Services\TeamDashboard::class)->data($request, $activeTab) : [];
+
+        return view('brands.index', [...compact('brands', 'today', 'calendarMonth', 'calendarPlans', 'calendarDays', 'calendarStats', 'studioPlans', 'studioTodayPlans', 'studioWeeks', 'nextCalendarMonth', 'canShowNextMonth', 'nextCalendarPlans', 'nextCalendarDays', 'calendarHolidays', 'holidaySource', 'accounts', 'editingAccount', 'accountSearch', 'team', 'tabs', 'activeTab'), ...$driveData, ...$teamData]);
+    }
+
+    private function teamCalendarData(ContentPlan $plan, User $user, CarbonImmutable $clock): array
+    {
+        $stage = $plan->teamStage();
+        $work = $plan->teamWorkflow;
+        $date = $plan->posting_date->toDateString();
+        $owned = $work && match ($user->role) {
+            'copywriter' => $work->writer_id === $user->id,
+            'pic' => $work->producer_id === $user->id,
+            'uploader' => $work->uploader_id === $user->id,
+            default => false,
+        };
+
+        return [
+            'stage' => $stage,
+            'stage_label' => $work?->revision_reason ? ($stage === 'brief' ? 'Revisi brief' : 'Revisi materi') : TeamWorkflow::LABELS[$stage],
+            'mine' => $owned,
+            'is_made' => $stage === 'published',
+            'is_late' => $stage !== 'published' && ($date < $clock->toDateString()
+                || ($date === $clock->toDateString() && $plan->posting_time && substr($plan->posting_time, 0, 5) < $clock->format('H:i'))),
+        ];
     }
 
     public function store(StoreBrandRequest $request): RedirectResponse

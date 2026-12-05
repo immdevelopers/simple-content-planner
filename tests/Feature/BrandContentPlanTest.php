@@ -75,7 +75,7 @@ class BrandContentPlanTest extends TestCase
         $this->actingAs($user)
             ->get(route('brands.workspace', $brand))
             ->assertOk()
-            ->assertSee('Content Planner Juli 2026')
+            ->assertSee('Content Planner · Juli 2026')
             ->assertSee('01 Jul 2026');
 
         CarbonImmutable::setTestNow();
@@ -470,7 +470,7 @@ class BrandContentPlanTest extends TestCase
             ->assertSee('Jadwal terdekat besok pukul 20.00.')
             ->assertSee('Jadwal terdekat 4 hari lagi pukul 09.00.')
             ->assertSee('11 Jun 2026')
-            ->assertSee('5 Jadwal Mendatang')
+            ->assertSee('Jadwal mendatang')
             ->assertDontSee('Besok ada konten Konten Besok.')
             ->assertSee('aria-controls="calendar-schedule-11"', false)
             ->assertSee('id="calendar-schedule-11"', false)

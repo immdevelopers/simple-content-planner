@@ -6,13 +6,13 @@
     <script type="application/json" data-overview-data>{!! json_encode(['plans' => $calendarPlans->values(), 'period' => $period, 'today' => $today->toDateString(), 'selected' => $selectedDate->toDateString(), 'next_plans' => $nextCalendarPlans->values(), 'holidays' => $calendarHolidays], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) !!}</script>
     <div class="overview-heading">
         <div class="overview-title-group">
-            <span class="overview-calendar-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 11h18m-13 4h2m4 0h2m-8 3h2"/></svg></span>
+            <x-studio-mark icon="i-calendar" class="overview-calendar-icon" />
             <div><span class="dashboard-eyebrow">LINTAS BRAND</span><h2 id="overview-title">Kalender konten</h2></div>
         </div>
         <div class="overview-summary" aria-label="Ringkasan bulan terpilih" aria-live="polite">
             <span><strong data-overview-total>{{ $calendarStats['total'] }}</strong> konten</span>
-            <span class="summary-made"><span class="summary-status-mark" aria-hidden="true">✓</span><strong data-overview-made>{{ $calendarStats['made'] }}</strong> sudah dibuat</span>
-            <span><span class="summary-pending-mark" aria-hidden="true"></span><strong data-overview-remaining>{{ $calendarStats['remaining'] }}</strong> belum dibuat</span>
+            <span class="summary-made"><span class="summary-status-mark" aria-hidden="true">✓</span><strong data-overview-made>{{ $calendarStats['made'] }}</strong> {{ $team ? 'sudah tayang' : 'sudah dibuat' }}</span>
+            <span><span class="summary-pending-mark" aria-hidden="true"></span><strong data-overview-remaining>{{ $calendarStats['remaining'] }}</strong> {{ $team ? 'belum tayang' : 'belum dibuat' }}</span>
         </div>
     </div>
     <div class="overview-toolbar">
@@ -52,7 +52,8 @@
         </div>
         <div class="overview-filter-tools">
             <label class="overview-search"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="m13 13 4 4"/></svg><input type="search" placeholder="Cari konten…" aria-label="Cari konten atau brand" data-overview-search></label>
-            <label class="overview-status"><span class="sr-only">Filter status konten</span><select data-overview-status aria-label="Filter status konten"><option value="all">Semua status</option><option value="pending">Belum dibuat</option><option value="made">Sudah dibuat</option></select></label>
+            <label class="overview-status"><span class="sr-only">Filter status konten</span><select data-overview-status aria-label="Filter status konten"><option value="all">Semua status</option>@if ($team) <option value="late">Lewat jadwal tayang</option><option value="prep">Perlu disiapkan</option> @foreach (\App\Models\TeamWorkflow::LABELS as $key => $label)<option value="{{ $key }}">{{ $label }}</option>@endforeach @else <option value="pending">Belum dibuat</option><option value="made">Sudah dibuat</option> @endif</select></label>
+            @if ($team) <label class="team-mine"><input type="checkbox" data-overview-mine> Tugas saya</label> @endif
         </div>
     </div>
     <div class="overview-body">
@@ -76,18 +77,18 @@
                     @endforeach
                 </div>
             </div>
-            <div class="overview-agenda" data-overview-agenda hidden></div>
+            <div class="overview-agenda" data-overview-agenda data-studio-scroll hidden></div>
             <div class="overview-calendar-footer"><span><i class="overview-today-key"></i>Hari ini <span class="overview-footer-separator">·</span> WIB <span class="overview-marker-help">· Klik konten untuk detail, + untuk semua konten</span></span><span data-overview-result aria-live="polite">{{ $calendarStats['total'] }} konten bulan ini</span></div>
             <div class="calendar-holiday-key"><span><i></i>Minggu / libur nasional</span>@if ($holidaySource)<a href="{{ $holidaySource }}" target="_blank" rel="noopener noreferrer">Libur nasional {{ $calendarMonth->year }} · SKB 3 Menteri</a>@else<span>Data libur nasional {{ $calendarMonth->year }} belum tersedia.</span>@endif</div>
         </div>
         <aside class="overview-inspector" aria-label="Detail agenda">
             @include('brands.partials.next-month-calendar')
-            <div class="overview-inspector-head"><span class="dashboard-eyebrow">AGENDA HARIAN</span><span class="overview-live-label">WIB</span></div>
+            <div class="overview-inspector-head"><span class="dashboard-eyebrow studio-agenda-label"><svg aria-hidden="true"><use href="#i-timer"/></svg>AGENDA HARIAN</span><span class="overview-live-label">WIB</span></div>
             <div data-overview-day-detail aria-live="polite"></div>
             <div class="overview-month-progress">
                 <div class="overview-inspector-head"><h3>Progres bulan ini</h3><strong data-overview-progress-label>{{ $calendarStats['total'] ? round($calendarStats['made'] / $calendarStats['total'] * 100) : 0 }}%</strong></div>
                 <div class="overview-progress-track"><span data-overview-progress style="width:{{ $calendarStats['total'] ? round($calendarStats['made'] / $calendarStats['total'] * 100) : 0 }}%"></span></div>
-                <p><span data-overview-progress-copy>{{ $calendarStats['made'] }} dari {{ $calendarStats['total'] }} konten</span> sudah dibuat.</p>
+                <p><span data-overview-progress-copy>{{ $calendarStats['made'] }} dari {{ $calendarStats['total'] }} konten</span> {{ $team ? 'sudah tayang.' : 'sudah dibuat.' }}</p>
             </div>
             <div class="overview-month-schedule"><h3>Jadwal bulan ini</h3><div data-overview-month-schedule></div></div>
         </aside>

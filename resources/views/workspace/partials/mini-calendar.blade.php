@@ -1,20 +1,21 @@
-@php($firstDay = $selectedMonth->dayOfWeek)
+@php($firstDay = $selectedMonth->dayOfWeekIso - 1)
 <div class="calendar-board">
     <div class="calendar-head">
-        <span>Kalender {{ $selectedMonth->locale('id')->translatedFormat('F Y') }}</span>
+        <span>{{ $stats['total'] }} konten terjadwal</span>
         <span class="calendar-today-label">Hari ini {{ now('Asia/Jakarta')->format('d/m') }}</span>
     </div>
     <div class="calendar-grid">
-        @foreach (['Min','Sen','Sel','Rab','Kam','Jum','Sab'] as $day)
-            <div class="calendar-day-name">{{ $day }}</div>
+        @foreach (['Sen','Sel','Rab','Kam','Jum','Sab','Min'] as $day)
+            <div class="calendar-day-name @if ($loop->last) calendar-sunday @endif">{{ $day }}</div>
         @endforeach
         @for ($blank = 0; $blank < $firstDay; $blank++)
             <div class="calendar-day"></div>
         @endfor
         @foreach ($calendarDays as $calendarDay)
+            @php($isSunday = $selectedMonth->setDay($calendarDay['day'])->isSunday())
             @if ($calendarDay['plans']->isNotEmpty())
                 <button
-                    class="calendar-day is-filled has-content {{ $calendarDay['is_today'] ? 'is-today' : '' }}"
+                    class="calendar-day is-filled has-content {{ $calendarDay['is_today'] ? 'is-today' : '' }} {{ $isSunday ? 'calendar-sunday' : '' }}"
                     type="button"
                     data-calendar-day
                     data-calendar-target="calendar-schedule-{{ $calendarDay['day'] }}"
@@ -25,7 +26,7 @@
                     {{ $calendarDay['day'] }}
                 </button>
             @else
-                <div class="calendar-day is-filled {{ $calendarDay['is_today'] ? 'is-today' : '' }}">
+                <div class="calendar-day is-filled {{ $calendarDay['is_today'] ? 'is-today' : '' }} {{ $isSunday ? 'calendar-sunday' : '' }}">
                     {{ $calendarDay['day'] }}
                 </div>
             @endif
@@ -54,8 +55,8 @@
         @endforeach
     </div>
 
-    <div class="calendar-alert">
-        <span class="calendar-alert-label">5 Jadwal Mendatang</span>
+    <details class="workspace-upcoming">
+        <summary><svg aria-hidden="true"><use href="#i-timer"/></svg>Jadwal mendatang <span>{{ $upcomingNotices->count() }}</span></summary>
         @forelse ($upcomingNotices as $notice)
             <a class="calendar-reminder-item" href="{{ route('contents.preview', $notice['plan']) }}">
                 <span>{{ $notice['message'] }}</span>
@@ -64,5 +65,5 @@
         @empty
             <span class="calendar-reminder-empty">Belum ada jadwal konten mendatang.</span>
         @endforelse
-    </div>
+    </details>
 </div>

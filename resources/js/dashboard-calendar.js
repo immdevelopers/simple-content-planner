@@ -13,6 +13,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const brandPickerSearch = root.querySelector('[data-brand-picker-search]');
     const search = root.querySelector('[data-overview-search]');
     const status = root.querySelector('[data-overview-status]');
+    const mine = root.querySelector('[data-overview-mine]');
     const detail = root.querySelector('[data-overview-day-detail]');
     const monthPanel = root.querySelector('[data-overview-month]');
     const agenda = root.querySelector('[data-overview-agenda]');
@@ -22,9 +23,11 @@ document.addEventListener('DOMContentLoaded', () => {
     let filteredPlans = [];
     const grid = root.querySelector('.overview-grid');
     let monthLayoutKey = '';
+    let renderedDate;
 
     search.value = params.get('q') || '';
-    status.value = ['made', 'pending'].includes(params.get('status')) ? params.get('status') : 'all';
+    status.value = [...status.options].some((option) => option.value === params.get('status')) ? params.get('status') : 'all';
+    if (mine) mine.checked = params.get('mine') === '1';
 
     const escape = (value) => String(value ?? '').replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character]));
     const normalize = (value) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('id');
@@ -75,7 +78,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function updateUrl() {
         const url = new URL(window.location.href);
-        const values = { brands: [...selectedBrands].join(','), q: search.value.trim(), status: status.value === 'all' ? '' : status.value, view: view === 'month' ? '' : view, date: selectedDate };
+        const values = { brands: [...selectedBrands].join(','), q: search.value.trim(), status: status.value === 'all' ? '' : status.value, view: view === 'month' ? '' : view, date: selectedDate, mine: mine?.checked ? '1' : '' };
         Object.entries(values).forEach(([key, value]) => value ? url.searchParams.set(key, value) : url.searchParams.delete(key));
         window.history.replaceState(null, '', url);
         root.querySelectorAll('[data-period-link]').forEach((link) => {
@@ -87,11 +90,12 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function eventMarkup(plan) {
-        const label = `${plan.brand} · ${plan.type} · ${plan.time || 'Tanpa jam'} · ${plan.headline} · ${plan.is_made ? 'Sudah dibuat' : 'Belum dibuat'}`;
+        const label = `${plan.brand} · ${plan.type} · ${plan.time || 'Tanpa jam'} · ${plan.headline} · ${plan.stage_label || (plan.is_made ? 'Sudah dibuat' : 'Belum dibuat')} `.trim();
         const typeLabel = { reels: 'Reels', carousel: 'Carousel', single: 'Single', 'single post': 'Single', 'single image': 'Single' }[plan.type.toLowerCase()] || plan.type;
         return `<a class="overview-event ${plan.is_made ? 'is-made' : ''}" href="${escape(plan.preview_url)}" data-content-popup data-detail-url="${escape(plan.detail_url)}" title="${escape(label)}" aria-label="${escape(label)}">
             <span class="overview-event-avatar" aria-hidden="true"><span>${escape(plan.brand_initials || '?')}</span>${plan.brand_logo_url ? `<img src="${escape(plan.brand_logo_url)}" alt="" width="26" height="26" loading="lazy" decoding="async">` : ''}</span>
             <span class="overview-event-copy"><span class="overview-event-type">${escape(typeLabel)}</span><span class="overview-event-divider" aria-hidden="true">|</span><span class="overview-event-headline">${escape(plan.headline)}</span></span>
+            ${plan.stage ? `<span class="team-stage-dot" data-stage="${escape(plan.stage)}" aria-hidden="true"></span>` : ''}
         </a>`;
     }
 
@@ -99,13 +103,22 @@ document.addEventListener('DOMContentLoaded', () => {
         return `<article class="overview-agenda-card">
             <div class="overview-agenda-time"><time>${escape(plan.time || '—')}</time><small>WIB</small></div>
             <a class="overview-agenda-content" href="${escape(plan.preview_url)}" data-content-popup data-detail-url="${escape(plan.detail_url)}">${brandIdentity(plan)}<strong>${escape(plan.headline)}</strong><span>${escape(plan.type)}${plan.platforms.length ? ` · ${plan.platforms.map(platformLabel).map(escape).join(', ')}` : ''}</span></a>
-            <span class="overview-status-badge ${plan.is_made ? 'is-made' : ''}">${plan.is_made ? '✓ Sudah dibuat' : 'Belum dibuat'}</span>
+            <span class="overview-status-badge ${plan.is_made ? 'is-made' : ''}">${escape(plan.stage_label || (plan.is_made ? '✓ Sudah dibuat' : 'Belum dibuat'))}</span>
         </article>`;
+    }
+
+    function matchesStatus(plan) {
+        const key = status.value;
+        if (key === 'all') return true;
+        if (key === 'late') return plan.is_late;
+        if (key === 'prep') return plan.date >= data.today && !['ready', 'published'].includes(plan.stage);
+        return plan.stage ? plan.stage === key : plan.is_made === (key === 'made');
     }
 
     const matchesFilters = (plan) =>
         (!selectedBrands.size || selectedBrands.has(String(plan.brand_id)))
-        && (status.value === 'all' || plan.is_made === (status.value === 'made'))
+        && (!mine?.checked || plan.mine)
+        && matchesStatus(plan)
         && (!search.value.trim() || normalize(`${plan.headline} ${plan.brand} ${plan.type} ${plan.platforms.join(' ')}`).includes(normalize(search.value.trim())));
 
     function renderMonthEvents(force = false) {
@@ -138,15 +151,17 @@ document.addEventListener('DOMContentLoaded', () => {
     function renderDay() {
         const plans = filteredPlans.filter((plan) => plan.date === selectedDate);
         const isToday = selectedDate === data.today;
-        detail.innerHTML = `<h3 class="overview-selected-date">${escape(dateLabel(selectedDate, { weekday: 'long', day: 'numeric', month: 'long' }))}</h3>
+        const dateChanged = renderedDate !== selectedDate;
+        renderedDate = selectedDate;
+        detail.innerHTML = `<h3 class="overview-selected-date${dateChanged ? ' studio-date-enter' : ''}">${escape(dateLabel(selectedDate, { weekday: 'long', day: 'numeric', month: 'long' }))}</h3>
             <p class="overview-day-caption">${isToday ? 'Hari ini · ' : ''}${plans.length} konten terjadwal</p>
             ${data.holidays?.[selectedDate] ? `<p class="overview-holiday-notice">Libur nasional · ${escape(data.holidays[selectedDate])}</p>` : ''}
             <div class="overview-detail-list">${plans.length ? plans.map((plan) => `<article class="overview-detail-card">
                 <div class="overview-detail-meta">${brandIdentity(plan)}<time>${escape(plan.time ? `${plan.time} WIB` : 'Tanpa jam')}</time></div>
                 <a class="overview-detail-title" href="${escape(plan.preview_url)}" data-content-popup data-detail-url="${escape(plan.detail_url)}">${escape(plan.headline)}</a>
                 <p>${escape(plan.type)}${plan.platforms.length ? ` · ${plan.platforms.map(platformLabel).map(escape).join(', ')}` : ''}</p>
-                <span class="overview-status-badge ${plan.is_made ? 'is-made' : ''}">${plan.is_made ? '✓ Sudah dibuat' : 'Belum dibuat'}</span>
-                <a class="overview-workspace-link" href="${escape(plan.workspace_url)}">Buka workspace</a>
+                <span class="overview-status-badge ${plan.is_made ? 'is-made' : ''}">${escape(plan.stage_label || (plan.is_made ? '✓ Sudah dibuat' : 'Belum dibuat'))}</span>
+                ${plan.workspace_url ? `<a class="overview-workspace-link" href="${escape(plan.workspace_url)}">Buka workspace</a>` : ''}
             </article>`).join('') : `<div class="overview-day-empty"><svg viewBox="0 0 40 40" aria-hidden="true"><rect x="7" y="10" width="26" height="24" rx="5"/><path d="M13 6v8m14-8v8M7 19h26m-17 7h8"/></svg><strong>Ruang untuk ide baru.</strong><p>${search.value.trim() || selectedBrands.size || status.value !== 'all' ? 'Tidak ada konten yang sesuai filter pada tanggal ini.' : 'Belum ada jadwal di tanggal ini. Pilih tanggal lain atau tambah konten lewat workspace brand.'}</p></div>`}</div>`;
         cells.forEach((cell) => {
             const selected = cell.dataset.overviewCell === selectedDate;
@@ -169,7 +184,7 @@ document.addEventListener('DOMContentLoaded', () => {
         root.querySelector('[data-overview-progress-label]').textContent = `${progress}%`;
         root.querySelector('[data-overview-progress]').style.width = `${progress}%`;
         root.querySelector('[data-overview-progress-copy]').textContent = `${made} dari ${monthPlans.length} konten`;
-        root.querySelector('[data-overview-result]').textContent = `${monthPlans.length} konten${selectedBrands.size || query || status.value !== 'all' ? ' sesuai filter' : ' bulan ini'}`;
+        root.querySelector('[data-overview-result]').textContent = `${monthPlans.length} konten${selectedBrands.size || query || mine?.checked || status.value !== 'all' ? ' sesuai filter' : ' bulan ini'}`;
 
         brandButtons.forEach((button) => {
             const active = button.dataset.overviewBrand === 'all' ? !selectedBrands.size : selectedBrands.has(button.dataset.overviewBrand);
@@ -210,8 +225,12 @@ document.addEventListener('DOMContentLoaded', () => {
         if (nextTotal) nextTotal.textContent = nextPlans.length;
 
         const monthByDate = Map.groupBy(monthPlans, (plan) => plan.date);
+        const brandTab = document.querySelector('[data-dashboard-tab="brand"]');
+        const emptyAgendaAction = selectedBrands.size || query || mine?.checked || status.value !== 'all'
+            ? '<button class="btn" type="button" data-overview-reset>Reset filter</button>'
+            : brandTab ? '<a class="btn" href="?tab=brand" data-dashboard-open="brand">Buka workspace brand</a>' : '';
         agenda.innerHTML = monthPlans.length ? [...monthByDate].map(([date, plans]) => `<section class="overview-agenda-day"><h3><span>${escape(dateLabel(date, { day: 'numeric' }))}</span><span>${escape(dateLabel(date, { weekday: 'long' }))}<small>${escape(dateLabel(date, { month: 'short' }))} · ${plans.length} konten</small></span></h3><div>${plans.map(agendaCard).join('')}</div></section>`).join('')
-            : `<div class="overview-agenda-empty"><span class="overview-empty-symbol" aria-hidden="true">○</span><h3>${data.plans.some(inMonth) ? 'Belum ada yang cocok.' : 'Bulan baru, banyak kemungkinan.'}</h3><p>${data.plans.some(inMonth) ? 'Coba kata kunci lain atau tampilkan semua brand dan status.' : 'Jadwal dari seluruh brand akan muncul di sini setelah konten ditambahkan.'}</p>${selectedBrands.size || query || status.value !== 'all' ? '<button class="btn" type="button" data-overview-reset>Reset filter</button>' : '<a class="btn" href="?tab=brand" data-dashboard-open="brand">Buka workspace brand</a>'}</div>`;
+            : `<div class="overview-agenda-empty"><span class="overview-empty-symbol" aria-hidden="true">○</span><h3>${data.plans.some(inMonth) ? 'Belum ada yang cocok.' : 'Bulan baru, banyak kemungkinan.'}</h3><p>${data.plans.some(inMonth) ? 'Coba kata kunci lain atau tampilkan semua brand dan status.' : 'Jadwal dari seluruh brand akan muncul di sini setelah konten ditambahkan.'}</p>${emptyAgendaAction}</div>`;
 
         root.querySelector('[data-overview-month-schedule]').innerHTML = monthPlans.slice(0, 4).map((plan) => `<a class="overview-mini-plan" href="${escape(plan.preview_url)}" data-content-popup data-detail-url="${escape(plan.detail_url)}"><span class="overview-mini-date">${escape(dateLabel(plan.date, { day: '2-digit' }))}<small>${escape(dateLabel(plan.date, { month: 'short' }))}</small></span><span><small>${brandIdentity(plan)}</small><strong>${escape(plan.headline)}</strong></span></a>`).join('')
             + (monthPlans.length > 4 ? '<button class="overview-see-agenda" type="button" data-overview-agenda-open>Lihat seluruh agenda</button>' : '')
@@ -263,11 +282,13 @@ document.addEventListener('DOMContentLoaded', () => {
             selectedBrands.clear();
             search.value = '';
             status.value = 'all';
+            if (mine) mine.checked = false;
             render();
         }
     });
     search.addEventListener('input', render);
     status.addEventListener('change', render);
+    mine?.addEventListener('change', render);
     root.querySelector('[data-overview-period]').addEventListener('change', (event) => {
         if (!event.target.validity.valid || !event.target.value) return;
         const url = new URL(window.location.href);

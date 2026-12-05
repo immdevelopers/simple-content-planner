@@ -4,6 +4,7 @@ namespace App\Policies;
 
 use App\Models\Brand;
 use App\Models\ContentPlan;
+use App\Models\TeamWorkflow;
 use App\Models\User;
 
 class ContentPlanPolicy
@@ -15,12 +16,26 @@ class ContentPlanPolicy
 
     public function view(User $user, ContentPlan $contentPlan): bool
     {
-        return $user->canViewPlanner();
+        if (! TeamWorkflow::enabled()) {
+            return $user->canViewPlanner();
+        }
+
+        $work = $contentPlan->teamWorkflow;
+
+        return $user->isSuperAdmin() || ($work && (
+            $work->isAssigned($user, 'writer_id')
+            || ($work->stage !== 'brief' && $work->isAssigned($user, 'producer_id'))
+        ));
     }
 
     public function update(User $user, ContentPlan $contentPlan): bool
     {
-        return $user->canWritePlanner();
+        if (! TeamWorkflow::enabled()) {
+            return $user->canWritePlanner();
+        }
+
+        return $contentPlan->teamStage() === 'brief'
+            && ($user->isSuperAdmin() || ($contentPlan->teamWorkflow?->isAssigned($user, 'writer_id') ?? false));
     }
 
     public function delete(User $user, ContentPlan $contentPlan): bool
@@ -30,6 +45,6 @@ class ContentPlanPolicy
 
     public function toggleStatus(User $user, ContentPlan $contentPlan): bool
     {
-        return $user->canCompleteContent();
+        return ! TeamWorkflow::enabled() && $user->canCompleteContent();
     }
 }

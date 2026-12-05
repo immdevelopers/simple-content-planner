@@ -1,0 +1,76 @@
+.studio-scroll-top:not([hidden]) {
+    position: fixed;
+    right: max(18px, env(safe-area-inset-right));
+    bottom: max(17px, calc(env(safe-area-inset-bottom) + 8px));
+    z-index: 8;
+    display: grid;
+    place-items: center;
+    width: 42px;
+    height: 42px;
+    padding: 0;
+    border: 1px solid var(--s-border);
+    border-radius: 13px;
+    color: var(--s-ink);
+    background: var(--s-card-strong);
+    box-shadow: var(--s-surface-shadow);
+}
+
+.studio-scroll-top svg { width: 20px; height: 20px; }
+.studio-scroll-top:hover { background: var(--s-accent); color: var(--s-on-accent); }
+
+.summary-person-links { padding-block: 4px 5px; border-top: 1px solid var(--tw-border); }
+.summary-person-links .summary-person { border-top: 0; min-height: 35px; padding-block: 3px; }
+.summary-person-queues { display: flex; flex-wrap: wrap; gap: 2px 4px; margin-left: 3px; }
+.summary-person-queues a {
+    color: var(--tw-ink);
+    background: var(--tw-surface);
+    text-decoration: none;
+    border-radius: 6px;
+    padding: 4px 5px;
+    font-size: 10px;
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+}
+.summary-person-queues a:hover { color: var(--summary-role); text-decoration: underline; }
+
+.workspace-hero-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
+.workspace-calendar-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 0;
+    font-size: 12px;
+    color: #fff0dd;
+    text-decoration: none;
+}
+.workspace-calendar-link:hover,.studio-schedule-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+.studio-schedule-link { margin-top: 10px; }
+.studio-schedule-link svg { width: 14px; height: 14px; }
+
+.studio-shell > .studio-topbar :is(.studio-account-menu, .team-notice-menu) {
+    max-height: min(480px, calc(100dvh - 78px));
+    overflow: auto;
+    overscroll-behavior: contain;
+}
+
+@media (max-width:1000px) {
+    :root:has(.studio-shell > .studio-topbar) { scroll-padding-top: calc(var(--studio-header-height, 155px) + 10px); }
+    .studio-page .studio-shell > .studio-topbar {
+        position: sticky;
+        top: 0;
+        z-index: 5;
+        padding: 7px;
+        border-radius: 12px;
+        background: var(--workspace-header, #261c16f2);
+        backdrop-filter: blur(18px);
+    }
+    :root[data-theme=light] .studio-page .studio-shell > .studio-topbar {
+        background: var(--workspace-header, #f8f1e8f5);
+    }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .studio-scroll-top:not([hidden]) { animation: studio-tab-enter .21s ease-out both; }
+    .studio-shell :is(a.summary-signal, .summary-person-queues a, .workspace-calendar-link, .team-text-link, .btn):active:not(:disabled),
+    .studio-scroll-top:active { translate: 0 1px; }
+}

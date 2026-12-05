@@ -12,6 +12,7 @@ use App\Http\Controllers\ContentPlanStatusController;
 use App\Http\Controllers\DriveController;
 use App\Http\Controllers\DriveChunkController;
 use App\Http\Controllers\MediaController;
+use App\Http\Controllers\TeamController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware('guest')->group(function (): void {
@@ -28,6 +29,13 @@ Route::middleware(['auth', 'active.user'])->group(function (): void {
     Route::redirect('/', '/brands');
     Route::post('/settings/accounts', [AccountController::class, 'store'])->name('accounts.store');
     Route::put('/settings/accounts/{account}', [AccountController::class, 'update'])->name('accounts.update');
+    Route::patch('/settings/brands/{brand}/uploader', [TeamController::class, 'defaultUploader'])->name('team.default-uploader');
+    Route::get('/team/notices', [TeamController::class, 'notices'])->name('team.notices');
+    Route::post('/team/notices/{notice}/open', [TeamController::class, 'openNotice'])->whereNumber('notice')->name('team.notices.open');
+    Route::get('/team/content/{contentPlan}', [TeamController::class, 'show'])->name('team.show');
+    Route::post('/team/content/{contentPlan}/{action}', [TeamController::class, 'change'])
+        ->whereIn('action', ['assign', 'send', 'start', 'brief_revision', 'produced', 'package', 'handoff', 'asset_revision', 'publish', 'correct_publication', 'schedule'])
+        ->name('team.change');
 
     Route::post('/drive/brands/{brand}/folders', [DriveController::class, 'storeFolder'])->name('drive.folders.store');
     Route::get('/drive/brands/{brand}/planner-options', [DriveController::class, 'plannerOptions'])->name('drive.planner-options');

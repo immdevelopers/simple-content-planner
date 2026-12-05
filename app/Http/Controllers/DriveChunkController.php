@@ -17,7 +17,7 @@ class DriveChunkController extends Controller
             $result = $uploads->accept($drivePackage, $request->user(), $uploadId, $request->validated(), $request->file('chunk'));
 
             return response()->json([...$result, 'message' => $result['complete'] ? 'File tersimpan.' : 'Bagian file tersimpan.'], $result['complete'] ? 201 : 200);
-        } catch (ValidationException|HttpExceptionInterface $exception) {
+        } catch (ValidationException|HttpExceptionInterface|\Illuminate\Auth\Access\AuthorizationException $exception) {
             throw $exception;
         } catch (Throwable $exception) {
             report($exception);

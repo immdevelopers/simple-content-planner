@@ -14,7 +14,7 @@ class BrandPolicy
 
     public function view(User $user, Brand $brand): bool
     {
-        return $user->canViewPlanner();
+        return \App\Models\TeamWorkflow::enabled() ? $user->canWritePlanner() : $user->canViewPlanner();
     }
 
     public function update(User $user, Brand $brand): bool

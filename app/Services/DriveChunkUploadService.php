@@ -10,6 +10,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
+use JsonException;
 use RuntimeException;
 use Throwable;
 
@@ -96,8 +97,19 @@ class DriveChunkUploadService
             }
             $manifest = $directory.'/manifest.json';
             if ($disk->exists($manifest)) {
-                $session = json_decode($disk->get($manifest), true, 512, JSON_THROW_ON_ERROR);
-                if ($session['metadata'] !== $metadata) {
+                try {
+                    $session = json_decode($disk->get($manifest), true, 512, JSON_THROW_ON_ERROR);
+                } catch (JsonException) {
+                    $session = null;
+                }
+                if (! is_array($session) || ! isset($session['metadata'], $session['next_index']) || ! is_array($session['metadata']) || ! is_int($session['metadata']['count'] ?? null) || $session['metadata']['count'] < 1 || $session['metadata']['count'] > 128 || ! is_int($session['next_index']) || $session['next_index'] < 1 || $session['next_index'] > $session['metadata']['count']) {
+                    // A torn legacy manifest must not leave a user's upload stuck on HTTP 503.
+                    $disk->deleteDirectory($directory);
+                    if ($index !== 0) {
+                        $this->invalid('Data upload sementara perlu dimulai ulang. Klik Upload kembali.');
+                    }
+                    $session = ['metadata' => $metadata, 'next_index' => 0];
+                } elseif ($session['metadata'] !== $metadata) {
                     $this->invalid('Pilihan file berubah. Pilih ulang file lalu mulai upload baru.');
                 }
             } else {
@@ -123,7 +135,9 @@ class DriveChunkUploadService
             } else {
                 $stream = fopen($chunk->getRealPath(), 'rb');
                 try {
-                    $disk->put($part, $stream);
+                    if (! $disk->put($part, $stream)) {
+                        throw new RuntimeException('Bagian file belum dapat disimpan.');
+                    }
                 } finally {
                     if (is_resource($stream)) {
                         fclose($stream);
@@ -131,7 +145,10 @@ class DriveChunkUploadService
                 }
                 $session['next_index']++;
             }
-            $disk->put($manifest, json_encode($session, JSON_THROW_ON_ERROR));
+            // Commit progress only after the complete new manifest is on disk.
+            if (! $disk->put($manifest.'.next', json_encode($session, JSON_THROW_ON_ERROR)) || ! $disk->move($manifest.'.next', $manifest)) {
+                throw new RuntimeException('Progres upload belum dapat disimpan. Coba kembali.');
+            }
             if ($session['next_index'] < $count) {
                 return ['complete' => false, 'next_index' => $session['next_index']];
             }

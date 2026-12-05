@@ -23,7 +23,7 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Gate::define('manage-accounts', fn (User $user): bool => $user->isSuperAdmin());
-        Gate::define('manage-drive', fn (User $user): bool => $user->canManageDrive());
+        Gate::define('manage-drive', fn (User $user): bool => \App\Models\TeamWorkflow::enabled() ? $user->isSuperAdmin() : $user->canManageDrive());
         Password::defaults(fn () => Password::min(10)->letters()->numbers());
     }
 }

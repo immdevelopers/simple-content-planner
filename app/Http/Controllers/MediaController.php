@@ -31,7 +31,7 @@ class MediaController extends Controller
 
     public function brandLogo(Request $request, Brand $brand): Response
     {
-        $this->authorize('view', $brand);
+        abort_unless($request->user()->canViewPlanner(), 403);
         abort_unless($brand->logo_path, 404);
 
         return $this->stream(
@@ -60,8 +60,12 @@ class MediaController extends Controller
             'X-Content-Type-Options' => 'nosniff',
         ]);
         $response->setPrivate();
-        $response->setMaxAge((int) config('media.browser_cache_seconds', 31536000));
-        $response->setImmutable();
+        if (\App\Models\TeamWorkflow::enabled() && $request->routeIs('media.show')) {
+            $response->headers->set('Cache-Control', 'private, no-store');
+        } else {
+            $response->setMaxAge((int) config('media.browser_cache_seconds', 31536000));
+            $response->setImmutable();
+        }
         $response->setEtag(sha1($objectKey));
 
         if ($response->isNotModified($request)) {

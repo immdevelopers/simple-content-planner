@@ -1,5 +1,9 @@
 @php
     $editingPlan = old('_method') === 'PUT' ? $brand->contentPlans()->with('images')->find(filter_var(old('content_plan_id'), FILTER_VALIDATE_INT)) : null;
+    $teamEdit = \App\Models\TeamWorkflow::enabled();
+    if ($teamEdit && $editingPlan && auth()->user()->cannot('update', $editingPlan)) {
+        $editingPlan = null;
+    }
     $retainedImages = is_array(old('retain_images')) ? array_map('intval', old('retain_images')) : [];
     $oldText = static function (string $key, string $default = ''): string {
         $value = old($key, $default);
@@ -11,6 +15,7 @@
         <form method="POST" action="{{ $editingPlan ? route('contents.update', $editingPlan) : route('contents.store', $brand) }}" enctype="multipart/form-data" id="content-form" data-create-url="{{ route('contents.store', $brand) }}" data-default-date="{{ $selectedMonth->format('Y-m-d') }}" data-draft-context="{{ $editingPlan ? 'content-'.$editingPlan->id : 'new-content' }}">
             @csrf
             <input type="hidden" name="_method" value="{{ $editingPlan ? 'PUT' : 'POST' }}" data-method-input>
+            @if ($teamEdit)<input type="hidden" name="workflow_version" value="{{ is_numeric(old('workflow_version')) ? old('workflow_version') : ($editingPlan?->teamWorkflow?->version ?? 0) }}">@endif
             <div class="modal-head">
                 <div>
                     <h2 class="modal-title" id="content-modal-title">Content Planner</h2>
@@ -138,7 +143,7 @@
             </div>
             <div class="modal-foot">
                 <button class="btn" type="button" data-close-modal>Tutup</button>
-                <button class="btn primary" type="submit">Simpan</button>
+                <button class="btn primary" type="submit">{{ $teamEdit ? 'Simpan draf' : 'Simpan' }}</button>
             </div>
         </form>
     </div>

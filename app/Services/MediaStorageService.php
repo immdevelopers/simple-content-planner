@@ -106,6 +106,10 @@ class MediaStorageService
 
     public function displayUrl(ContentImage $contentImage): string
     {
+        if (\App\Models\TeamWorkflow::enabled()) {
+            return route('media.show', $contentImage);
+        }
+
         return $this->publicUrl($contentImage->file_path)
             ?? route('media.show', $contentImage);
     }

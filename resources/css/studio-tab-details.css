@@ -1,0 +1,233 @@
+.studio-page-identity {
+    display: flex;
+    align-items: center;
+    gap: clamp(9px, 1.25vw, 16px);
+    min-width: 0;
+}
+
+.studio-page-identity > div { min-width: 0; }
+.studio-page-identity h1 { margin-top: 0; }
+.studio-mark {
+    position: relative;
+    display: inline-grid;
+    flex: none;
+    place-items: center;
+    width: 48px;
+    height: 48px;
+    border-radius: 13px;
+    color: var(--s-accent);
+    background: linear-gradient(145deg, color-mix(in srgb, var(--s-accent) 19%, var(--s-card)), var(--s-card-strong));
+}
+
+.studio-mark::after,
+.brand-logo-frame::after {
+    content: "";
+    position: absolute;
+    inset: 5px;
+    pointer-events: none;
+    background:
+        linear-gradient(currentColor 0 0) top left / 7px 1px,
+        linear-gradient(currentColor 0 0) top left / 1px 7px,
+        linear-gradient(currentColor 0 0) bottom right / 7px 1px,
+        linear-gradient(currentColor 0 0) bottom right / 1px 7px;
+    background-repeat: no-repeat;
+    opacity: .6;
+}
+
+.studio-page .studio-mark svg { width: 22px; height: 22px; }
+.studio-mark.studio-mark-small { width: 38px; height: 38px; border-radius: 10px; }
+.studio-page .studio-mark.studio-mark-small svg { width: 17px; height: 17px; }
+.studio-icon-heading,.team-feature-head h3,.studio-agenda-label { display: inline-flex; align-items: center; gap: 6px; }
+.studio-icon-heading svg,.studio-agenda-label svg { width: 15px; height: 15px; color: var(--s-accent); flex: none; }
+.team-feature-head h3 svg { color: #f5d0a7; }
+
+/* Progress stays legible as a count and gains a compact visual readout. */
+.team-overview .team-feature {
+    align-content: space-between;
+    background:
+        radial-gradient(ellipse at 83% 33%, #c27b4f70, transparent 60%),
+        linear-gradient(130deg, #35231d, #583a2a);
+}
+
+.studio-progress-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: clamp(11px, 2vw, 24px);
+}
+
+.studio-progress-body .team-feature-number { display: grid; gap: 5px; }
+.studio-progress-body .team-feature-number > strong { font-size: clamp(28px, 3.8vw, 54px); }
+.studio-progress-dial {
+    width: clamp(67px, 8vw, 114px);
+    aspect-ratio: 1;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    padding: 7px;
+    background: conic-gradient(#f4d1ab var(--studio-fill), #eec5a035 0);
+    --studio-fill: var(--studio-value);
+}
+
+.studio-progress-dial span {
+    display: grid;
+    width: 100%;
+    height: 100%;
+    place-items: center;
+    border-radius: inherit;
+    background: #4a3024;
+    font-size: clamp(15px, 2vw, 23px);
+    font-variant-numeric: tabular-nums;
+}
+
+.team-overview .team-agenda-date {
+    background: var(--tw-surface-raised);
+    color: var(--tw-accent);
+    border-radius: 7px;
+    padding: 4px 1px;
+}
+
+/* A small viewfinder around the existing round logo identifies each brand card. */
+.brand-logo-frame {
+    position: relative;
+    display: inline-grid;
+    flex: none;
+    place-items: center;
+    padding: 6px;
+    color: var(--tw-accent);
+    border-radius: 13px;
+    background: color-mix(in srgb, var(--tw-accent) 11%, var(--tw-surface));
+}
+
+.studio-page .studio-shell .dashboard-panel .brand-directory .brand-card {
+    background:
+        radial-gradient(ellipse at 2% 3%, color-mix(in srgb, var(--tw-accent) 13%, transparent), transparent 61%),
+        var(--s-card);
+}
+
+.studio-page .studio-shell .dashboard-panel .brand-directory .brand-card:is(:hover,:focus-within) {
+    background-color: var(--s-card-strong);
+}
+
+.studio-page .studio-shell .overview-calendar .overview-calendar-icon.studio-mark {
+    background: linear-gradient(150deg, color-mix(in srgb, var(--s-accent) 23%, var(--ov-surface)), var(--ov-surface));
+}
+
+.overview-calendar-icon.studio-mark::after { inset: 3px; opacity: .48; }
+.overview-calendar .studio-agenda-label { gap: 5px; }
+.overview-calendar .studio-agenda-label svg { width: 13px; height: 13px; }
+
+.studio-upload-queue .studio-stage-icon {
+    --stage-accent: #e7b794;
+    background: color-mix(in srgb, var(--stage-accent) 14%, var(--tw-surface));
+    color: var(--stage-accent);
+}
+
+.studio-upload-queue .studio-stage-icon[data-stage=queued] { --stage-accent: #ddc4a0; }
+.studio-upload-queue .studio-stage-icon[data-stage=materials] { --stage-accent: #c2cc9f; }
+:root[data-theme=light] .studio-upload-queue .studio-stage-icon { --stage-accent: #855236; }
+:root[data-theme=light] .studio-upload-queue .studio-stage-icon[data-stage=queued] { --stage-accent: #7c5937; }
+:root[data-theme=light] .studio-upload-queue .studio-stage-icon[data-stage=materials] { --stage-accent: #52643b; }
+.team-handoff-checks li > svg { width: 13px; height: 13px; }
+.team-handoff-checks li.is-met > svg { color: var(--tw-accent); }
+.team-handoff-checks li.is-met { background: color-mix(in srgb, var(--tw-accent) 14%, var(--tw-surface)); }
+
+.team-drive-views a { display: inline-flex; align-items: center; gap: 5px; }
+.team-drive-views a svg { width: 14px; height: 14px; }
+.team-folder-item .studio-folder-icon {
+    position: relative;
+    background: color-mix(in srgb, var(--tw-accent) 13%, var(--tw-surface));
+}
+
+.studio-folder-icon img {
+    position: absolute;
+    bottom: -2px;
+    right: -2px;
+    width: 15px;
+    height: 15px;
+    border: 1px solid var(--tw-surface);
+    border-radius: 50%;
+    object-fit: cover;
+}
+
+.team-package-art { overflow: hidden; }
+.team-package-art .team-shot {
+    width: 100%;
+    height: 112px;
+    min-height: 0;
+    border-radius: 0;
+}
+
+.team-package-art .team-shot-stack { width: 75px; }
+.team-package-art .team-shot[data-shot-format=story] .team-shot-stack { width: 47px; }
+.team-package-art .team-shot[data-shot-format=carousel] .team-shot-stack { width: 60px; }
+.studio-package-format {
+    position: absolute;
+    right: 8px;
+    top: 8px;
+    display: grid;
+    place-items: center;
+    width: 29px;
+    height: 29px;
+    border-radius: 8px;
+    background: #241912eb;
+    color: #fff3df;
+}
+
+@media (max-width: 560px) {
+    .studio-mark { width: 40px; height: 40px; border-radius: 11px; }
+    .studio-page .studio-mark svg { width: 18px; height: 18px; }
+}
+
+@property --studio-fill {
+    syntax: '<percentage>';
+    initial-value: 0%;
+    inherits: false;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .studio-shell .dashboard-tab .icon,
+    .brand-logo-frame,
+    .brand-open-btn .icon,
+    .team-package-end svg,
+    .team-folder-item > svg,
+    .studio-stage-icon svg {
+        transition: transform .22s ease;
+    }
+
+    .studio-shell .dashboard-tab:is(:hover,:focus-visible) .icon,
+    .brand-card:is(:hover,:focus-within) .brand-logo-frame { transform: translateY(-2px) rotate(-4deg); }
+    .brand-open-btn:is(:hover,:focus-visible) .icon,
+    .team-package-card:is(:hover,:focus-visible) .team-package-end svg,
+    .team-folder-item:is(:hover,:focus-visible) > svg { transform: translateX(3px); }
+    .studio-upload-queue .team-inbox-row:is(:hover,:focus-within) .studio-stage-icon svg { transform: scale(1.12) rotate(-6deg); }
+    .team-package-art img { transition: transform .32s ease; }
+    .team-package-card:is(:hover,:focus-visible) .team-package-art img { transform: scale(1.045); }
+    .team-package-card:is(:hover,:focus-visible) .team-shot-stack { transform: translateY(-2px) rotate(5deg); }
+
+    .dashboard-panel:not([hidden]) > :is(.team-overview,.brand-directory) > .team-mast,
+    .team-drive > .team-drive-mast,
+    .dashboard-panel:not([hidden]) .overview-heading,
+    .overview-calendar .studio-date-enter,
+    .overview-calendar .brand-picker:popover-open,
+    .calendar-content-dialog[open] { animation: studio-tab-enter .32s cubic-bezier(.2,.76,.34,1) both; }
+    .team-drive-reader .drive-inline-stage > :is(img,video,audio,iframe) { animation: studio-tab-enter .24s ease-out both; }
+    .dashboard-panel:not([hidden]) .studio-progress-dial { animation: studio-fill-dial .65s cubic-bezier(.2,.76,.34,1) both; }
+    .dashboard-panel:not([hidden]) .overview-calendar .overview-day.is-selected .overview-day-select > span { animation: studio-date-tap .29s ease-out; }
+}
+
+@keyframes studio-tab-enter {
+    from { opacity: .76; translate: 0 5px; }
+    to { opacity: 1; translate: 0 0; }
+}
+
+@keyframes studio-date-tap {
+    from { scale: .92; }
+    60% { scale: 1.05; }
+    to { scale: 1; }
+}
+
+@keyframes studio-fill-dial {
+    from { --studio-fill: 0%; }
+    to { --studio-fill: var(--studio-value); }
+}

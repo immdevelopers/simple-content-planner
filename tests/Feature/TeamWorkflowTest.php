@@ -1,0 +1,329 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Brand;
+use App\Models\ContentPlan;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Tests\TestCase;
+
+class TeamWorkflowTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $admin;
+
+    private User $writer;
+
+    private User $producer;
+
+    private User $uploader;
+
+    private Brand $brand;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        config(['team.enabled' => true]);
+        Storage::fake('drive');
+        Storage::fake('public');
+        $this->admin = User::factory()->create(['role' => 'super_admin', 'name' => 'iboy']);
+        $this->writer = User::factory()->create(['role' => 'copywriter', 'name' => 'wahyu dwi as']);
+        $this->producer = User::factory()->create(['role' => 'pic', 'name' => 'hendra bachtiar']);
+        $this->uploader = User::factory()->create(['role' => 'uploader', 'name' => 'septian fx']);
+        $this->brand = Brand::factory()->for($this->admin)->create();
+    }
+
+    public function test_four_roles_handoff_revise_and_publish_the_same_content(): void
+    {
+        $this->actingAs($this->admin)->patch(route('team.default-uploader', $this->brand), ['default_uploader_id' => $this->uploader->id])->assertRedirect();
+        $plan = $this->draft();
+        $this->get(route('brands.index', ['tab' => 'drive']))->assertForbidden();
+        $this->get(route('brands.index', ['tab' => 'upload']))->assertForbidden();
+        $this->get(route('brands.index', ['tab' => 'space']))->assertOk()->assertSee($plan->headline);
+        $this->get(route('brands.workspace', $this->brand))->assertOk()
+            ->assertSee('aria-current="location"', false)->assertSee('My Space')
+            ->assertDontSee('Upload Konten')->assertDontSee('My Drive');
+        $this->get($plan->teamUrl())->assertOk()->assertSee('Kirim ke produksi');
+        $this->change($plan, 'send', ['producer_id' => $this->producer->id])->assertSessionHasErrors('workflow');
+        $this->change($plan, 'send', ['producer_id' => $this->producer->id, 'confirmed' => 1])->assertRedirect($plan->teamUrl());
+        $this->assertSame(1, $plan->teamWorkflow()->first()->brief_revision);
+        $this->put(route('contents.update', $plan), $this->brief(['headline' => 'Perubahan tanpa serah terima']))->assertForbidden();
+
+        $this->actingAs($this->producer);
+        $this->get(route('brands.index', ['tab' => 'upload']))
+            ->assertOk()->assertSee('Antrean produksi')->assertSee('Buka brief')
+            ->assertViewHas('uploadQueue', fn ($queue) => $queue->total() === 1 && $queue->first()->content_plan_id === $plan->id);
+        $this->get(route('team.notices'))->assertOk()->assertJsonPath('unread', 1)->assertJsonPath('items.0.headline', $plan->headline);
+        $this->get(route('brands.index', ['tab' => 'drive']))->assertForbidden();
+        $this->get(route('brands.workspace', $this->brand))->assertForbidden();
+        $this->get(route('contents.pdf.download', $plan))->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->get($plan->teamUrl())->assertOk()->assertSee('Mulai produksi');
+        $this->change($plan, 'brief_revision', ['reason' => 'Perjelas target audiens.'])->assertRedirect();
+        $this->get(route('contents.preview', $plan))->assertForbidden();
+
+        $this->actingAs($this->writer)->get($plan->teamUrl())->assertOk()->assertSee('Perjelas target audiens.');
+        $this->change($plan, 'send', ['producer_id' => $this->producer->id, 'confirmed' => 1])->assertRedirect();
+        $this->assertSame(2, $plan->teamWorkflow()->first()->brief_revision);
+        $this->actingAs($this->producer);
+        $version = $plan->teamWorkflow()->value('version');
+        $this->change($plan, 'start')->assertRedirect();
+        $this->change($plan, 'start', ['version' => $version])->assertSessionHasErrors('workflow');
+        $this->change($plan, 'package')->assertRedirect();
+        $package = $plan->teamWorkflow()->first()->package;
+        $this->get($package->preparationUrl())->assertOk()->assertSee('Caption final');
+        $this->change($plan, 'package')->assertRedirect($package->preparationUrl());
+        $this->assertSame(1, $plan->drivePackages()->count());
+        $this->patch(route('drive.packages.state', $package), ['state' => 'ready'])->assertForbidden();
+
+        $this->actingAs($this->uploader)->get($package->browserUrl())->assertForbidden();
+        $this->get(route('brands.index', ['tab' => 'drive']))
+            ->assertOk()->assertViewHas('driveView', 'mine')
+            ->assertViewHas('drivePackages', fn ($packages) => $packages->total() === 0);
+        $this->get(route('contents.detail', $plan))->assertOk()->assertSee($plan->headline)->assertDontSee('Rahasia konsep');
+        $this->get(route('contents.pdf.download', $plan))->assertForbidden();
+        $this->change($plan, 'publish', ['confirmed' => 1, 'platform' => 'instagram'])->assertSessionHasErrors('workflow');
+
+        $this->actingAs($this->producer);
+        $this->change($plan, 'produced', ['confirmed' => 1])->assertRedirect();
+        $this->change($plan, 'handoff')->assertSessionHasErrors('workflow');
+        $this->put(route('drive.packages.update', $package), [
+            'brand_id' => $this->brand->id, 'content_plan_id' => $plan->id, 'planner_month' => $plan->posting_date->format('Y-m'), 'caption' => "Caption final\n#Tim",
+        ])->assertRedirect($package->preparationUrl());
+        $this->postJson(route('drive.files.store', $package), ['kind' => 'asset', 'files' => [UploadedFile::fake()->image('story.png')]])->assertCreated();
+        $file = $package->files()->firstOrFail();
+        $this->get($file->previewUrl())->assertOk();
+        $this->get($file->downloadUrl())->assertForbidden();
+        $this->change($plan, 'handoff')->assertRedirect();
+        $this->assertSame('ready', $package->fresh()->status);
+        $this->get($package->preparationUrl())->assertForbidden();
+
+        $this->actingAs($this->uploader);
+        $notice = DB::table('team_notices')->where('user_id', $this->uploader->id)->orderByDesc('id')->value('id');
+        $this->post(route('team.notices.open', $notice))->assertRedirect($package->browserUrl());
+        $this->get(route('brands.index', ['tab' => 'drive']))
+            ->assertOk()->assertViewHas('drivePackages', fn ($packages) => $packages->total() === 1 && $packages->first()->id === $package->id);
+        $this->get($package->browserUrl())->assertOk()->assertSee('Konfirmasi tayang')->assertSee('Caption final');
+        $this->get($file->previewUrl())->assertOk();
+        $this->get($file->downloadUrl())->assertOk();
+        $this->get(route('drive.packages.bundle', $package))->assertOk();
+        $this->change($plan, 'asset_revision', ['reason' => 'Perbaiki cover.'])->assertRedirect();
+        $this->get($file->downloadUrl())->assertForbidden();
+        $this->actingAs($this->producer);
+        $this->get($package->preparationUrl())->assertOk()->assertSee('Serahkan ke Uploader');
+        $this->change($plan, 'handoff')->assertRedirect();
+
+        $this->actingAs($this->uploader);
+        $this->change($plan, 'publish', ['confirmed' => 1, 'platform' => 'instagram', 'published_url' => 'https://example.test/story'])->assertRedirect($package->browserUrl());
+        $this->assertSame('ready', $plan->teamWorkflow()->value('stage'));
+        $this->change($plan, 'asset_revision', ['reason' => 'Terlambat untuk revisi.'])->assertSessionHasErrors('workflow');
+        $this->change($plan, 'publish', ['confirmed' => 1, 'platform' => 'tiktok'])->assertRedirect();
+        $this->assertSame('published', $plan->teamWorkflow()->value('stage'));
+        $this->get(route('brands.index', ['tab' => 'drive']))
+            ->assertOk()->assertViewHas('drivePackages', fn ($packages) => $packages->total() === 0);
+        $this->get(route('brands.index', ['tab' => 'drive', 'drive_view' => 'published']))
+            ->assertOk()->assertViewHas('drivePackages', fn ($packages) => $packages->total() === 1 && $packages->first()->id === $package->id);
+        $this->get(route('brands.index', ['tab' => 'calendar']))->assertOk()->assertSee('Sudah tayang');
+        $this->actingAs($this->admin)->get($plan->teamUrl())->assertOk()->assertSee('Riwayat aktivitas');
+        $this->change($plan, 'correct_publication', ['platform' => 'tiktok', 'reason' => 'Konfirmasi terlalu dini.'])->assertRedirect();
+        $this->assertSame(['instagram'], array_keys($plan->teamWorkflow()->first()->publications));
+        $this->assertDatabaseHas('team_workflow_events', ['action' => 'correct_publication', 'actor_id' => $this->admin->id]);
+    }
+
+    public function test_assignment_and_notice_scope_do_not_leak_other_users_tasks(): void
+    {
+        $plan = $this->draft();
+        $this->change($plan, 'send', ['producer_id' => $this->producer->id, 'uploader_id' => $this->uploader->id, 'confirmed' => 1])->assertRedirect();
+        $other = User::factory()->create(['role' => 'pic']);
+        $notice = DB::table('team_notices')->where('user_id', $this->producer->id)->value('id');
+        $this->actingAs($other)->get(route('contents.preview', $plan))->assertForbidden();
+        $this->get(route('brands.index', ['tab' => 'space', 'person' => $this->producer->id]))->assertOk()->assertDontSee('Buka brief');
+        $this->post(route('team.notices.open', $notice))->assertNotFound();
+        $this->get(route('team.notices'))->assertJsonPath('unread', 0);
+        $this->change($plan, 'start')->assertForbidden();
+        $this->actingAs($this->producer)->post(route('team.notices.open', $notice))->assertRedirect($plan->teamUrl());
+        $this->get(route('team.notices'))->assertJsonPath('unread', 0);
+        $this->actingAs($this->admin)->get(route('brands.index', ['tab' => 'space', 'person' => $this->producer->id]))->assertOk()->assertSee('Buka brief');
+        $this->change($plan, 'assign', ['producer_id' => $other->id])->assertRedirect();
+        $this->actingAs($this->producer)->get(route('contents.preview', $plan))->assertForbidden();
+        $this->actingAs($other)->get(route('contents.preview', $plan))->assertOk();
+
+        $plan->teamWorkflow()->update(['production_due_at' => now()->addHours(2)]);
+        $this->artisan('team:remind')->assertSuccessful();
+        $this->artisan('team:remind')->assertSuccessful();
+        $this->assertSame(1, DB::table('team_notices')->where('user_id', $other->id)->where('source_key', 'like', '%:due:%')->count());
+    }
+
+    public function test_legacy_packages_remain_readable_without_inventing_publication(): void
+    {
+        $legacy = ContentPlan::factory()->for($this->brand)->create(['is_made' => true, 'detail_html' => 'Isi produksi lama']);
+        $package = $this->brand->drivePackages()->create([
+            'content_plan_id' => $legacy->id, 'created_by' => $this->admin->id, 'title' => 'Materi lama', 'status' => 'ready',
+            'type' => 'story', 'platforms' => ['instagram'], 'caption' => 'Caption lama',
+        ]);
+        $this->actingAs($this->uploader)->get($package->browserUrl())->assertOk()->assertSee('Caption lama')->assertDontSee('Konfirmasi tayang');
+        $this->actingAs($this->admin)->get(route('brands.index', ['tab' => 'space', 'tasks' => 'review']))->assertOk()->assertSee($legacy->headline);
+        $this->get($legacy->teamUrl())->assertOk()->assertSee('Perlu ditinjau');
+        $this->change($legacy, 'assign', ['writer_id' => $this->writer->id])->assertRedirect();
+        $this->assertSame('brief', $legacy->teamWorkflow()->value('stage'));
+        $this->assertSame('ready', $package->fresh()->status);
+        $this->assertNull($legacy->teamWorkflow()->first()->publications);
+    }
+
+    public function test_stale_brief_cannot_overwrite_newer_edit_and_unassigned_tasks_are_visible_to_admin(): void
+    {
+        $plan = $this->draft();
+        $version = $plan->teamWorkflow()->value('version');
+        $this->put(route('contents.update', $plan), $this->brief(['workflow_version' => $version, 'headline' => 'Judul revisi terbaru']))
+            ->assertRedirect()->assertSessionHasNoErrors();
+        $this->put(route('contents.update', $plan), $this->brief(['workflow_version' => $version, 'headline' => 'Judul dari tab lama']))
+            ->assertSessionHasErrors('workflow');
+        $this->assertSame('Judul revisi terbaru', $plan->fresh()->headline);
+        $this->assertSame($version + 1, $plan->teamWorkflow()->value('version'));
+
+        $this->writer->update(['is_active' => false]);
+        $this->actingAs($this->admin)->get(route('brands.index', ['tab' => 'space', 'tasks' => 'review']))->assertOk()
+            ->assertSee('Judul revisi terbaru')->assertSee('Periksa penanggung jawab aktif');
+    }
+
+    public function test_task_search_keeps_personnel_scope_and_admin_queue_opens_the_correct_person(): void
+    {
+        $mine = $this->draft();
+        $otherWriter = User::factory()->create(['role' => 'copywriter', 'name' => 'Writer lain']);
+        $otherPlan = ContentPlan::factory()->for($this->brand)->create(['headline' => 'Story jadwal milik Writer lain']);
+        $otherPlan->teamWorkflow()->create(['writer_id' => $otherWriter->id]);
+
+        $this->get(route('brands.index', ['tab' => 'space', 'person' => $otherWriter->id, 'task_q' => 'Story jadwal']))
+            ->assertOk()->assertSee($mine->teamUrl())->assertDontSee($otherPlan->teamUrl());
+
+        $this->actingAs($this->admin)->get(route('brands.index', ['tab' => 'overview']))
+            ->assertOk()->assertSee('Antrean tim')->assertSee(route('brands.index', ['tab' => 'space', 'person' => $otherWriter->id]));
+
+        $this->get(route('brands.index', ['tab' => 'space', 'person' => $otherWriter->id, 'task_q' => $this->brand->name]))
+            ->assertOk()->assertSee($otherPlan->teamUrl())->assertDontSee($mine->teamUrl());
+    }
+
+    public function test_daily_space_prioritizes_personal_work_by_jakarta_deadline(): void
+    {
+        $this->travelTo(Carbon::parse('2026-12-05 09:00', 'Asia/Jakarta'));
+        $other = User::factory()->create(['role' => 'pic']);
+        $scheduledTask = function (string $title, ?string $due, User $owner, array $fields = []): ContentPlan {
+            $plan = ContentPlan::factory()->for($this->brand)->create(array_replace([
+                'headline' => $title, 'posting_date' => '2026-12-05', 'posting_time' => null,
+            ], $fields));
+            $plan->teamWorkflow()->create([
+                'stage' => 'queued', 'producer_id' => $owner->id,
+                'production_due_at' => $due ? Carbon::parse($due, 'Asia/Jakarta')->setTimezone(config('app.timezone')) : null,
+            ]);
+
+            return $plan;
+        };
+        $today = $scheduledTask('Tenggat siang ini', '2026-12-05 12:00', $this->producer);
+        $late = $scheduledTask('Tenggat pagi terlewat', '2026-12-05 08:00', $this->producer);
+        $unslotted = $scheduledTask('Tayang hari ini tanpa jam', null, $this->producer);
+        $tomorrow = $scheduledTask('Tenggat lewat tengah malam', '2026-12-06 00:10', $this->producer);
+        $lastDay = $scheduledTask('Tenggat akhir pekan depan', '2026-12-12 23:59', $this->producer);
+        $scheduledTask('Tenggat di luar rentang reminder', '2026-12-13 00:00', $this->producer);
+        $private = $scheduledTask('Tugas harian anggota lain', '2026-12-05 10:00', $other);
+
+        $space = route('brands.index', ['tab' => 'space']);
+        $this->actingAs($this->producer)->get($space.'&person='.$other->id)
+            ->assertOk()
+            ->assertSeeInOrder(['Tugas hari ini', 'Kerjakan dulu', $late->headline, $today->headline, 'Reminder tenggat', $tomorrow->headline])
+            ->assertSee('Jadwal tayang hari ini · Jam belum diatur')
+            ->assertDontSee($private->teamUrl())
+            ->assertViewHas('teamDaily', fn ($daily) => $daily['late_count'] === 1
+                && $daily['today']->pluck('task.content_plan_id')->all() === [$late->id, $today->id, $unslotted->id]
+                && $daily['upcoming']->pluck('task.content_plan_id')->all() === [$tomorrow->id, $lastDay->id]);
+
+        $this->actingAs($this->admin)->get($space.'&person='.$other->id)
+            ->assertOk()->assertSee($private->teamUrl())->assertDontSee($late->teamUrl());
+    }
+
+    public function test_admin_overview_shows_all_personnel_and_deduplicates_workload(): void
+    {
+        $inactive = User::factory()->create(['role' => 'pic', 'name' => 'Cam-Edit nonaktif QA', 'is_active' => false]);
+        foreach (['brief', 'production', 'published'] as $stage) {
+            ContentPlan::factory()->for($this->brand)->create()->teamWorkflow()->create([
+                'stage' => $stage,
+                'writer_id' => $this->writer->id,
+                'producer_id' => $stage === 'production' ? $this->producer->id : $this->writer->id,
+            ]);
+        }
+        $plan = $this->draft();
+        $this->change($plan, 'send', ['producer_id' => $this->producer->id, 'uploader_id' => $this->uploader->id, 'confirmed' => 1])->assertRedirect();
+        $overview = route('brands.index', ['tab' => 'overview']);
+
+        $this->actingAs($this->admin)->get($overview)->assertOk()
+            ->assertSee('Aktivitas terbaru')
+            ->assertSee('Brief dikirim')
+            ->assertSee($inactive->name)
+            ->assertViewHas('teamRoster', function ($roster): bool {
+                $writer = $roster->firstWhere('person.id', $this->writer->id);
+
+                return $roster->count() === 5 && [$writer['active'], $writer['waiting'], $writer['done']] === [1, 2, 1];
+            });
+
+        $this->actingAs($this->writer)->get($overview)->assertOk()
+            ->assertDontSee('Aktivitas terbaru')
+            ->assertDontSee($inactive->name)
+            ->assertViewHas('teamRoster', fn ($roster) => $roster->isEmpty());
+    }
+
+    public function test_overview_and_calendar_share_the_past_schedule_flag(): void
+    {
+        $this->travelTo(Carbon::parse('2026-12-05 12:00', 'Asia/Jakarta'));
+        foreach (['Terlambat' => ['09:00', 'brief'], 'Mendatang' => ['18:00', 'brief'], 'Sudah tayang' => ['08:00', 'published']] as $headline => [$time, $stage]) {
+            ContentPlan::factory()->for($this->brand)->create([
+                'headline' => $headline, 'posting_date' => '2026-12-05', 'posting_time' => $time,
+            ])->teamWorkflow()->create(['stage' => $stage, 'writer_id' => $this->writer->id]);
+        }
+
+        $calendar = route('brands.index', ['tab' => 'calendar', 'period' => '2026-12', 'status' => 'late', 'view' => 'agenda']);
+        $this->actingAs($this->admin)->get(route('brands.index', ['tab' => 'overview']))->assertOk()
+            ->assertSee('1 lewat jadwal tayang')->assertSee($calendar);
+        $this->get($calendar)->assertOk()
+            ->assertViewHas('studioPlans', fn ($plans) => $plans->where('is_late', true)->pluck('headline')->all() === ['Terlambat']);
+    }
+
+    public function test_copywriter_workspace_opens_the_nearest_month_of_their_own_tasks(): void
+    {
+        $this->travelTo(Carbon::parse('2026-12-05 12:00', 'Asia/Jakarta'));
+        $other = User::factory()->create(['role' => 'copywriter']);
+        ContentPlan::factory()->for($this->brand)->create(['posting_date' => '2026-12-06', 'headline' => 'Brief anggota lain'])
+            ->teamWorkflow()->create(['writer_id' => $other->id]);
+        ContentPlan::factory()->for($this->brand)->create(['posting_date' => '2027-01-07', 'headline' => 'Brief saya di Januari'])
+            ->teamWorkflow()->create(['writer_id' => $this->writer->id]);
+
+        $this->actingAs($this->writer)->get(route('brands.workspace', $this->brand))->assertOk()
+            ->assertSee('Content Planner · Januari 2027')->assertSee('Brief saya di Januari')->assertDontSee('Brief anggota lain');
+        $this->actingAs($this->admin)->get(route('brands.workspace', $this->brand))->assertOk()
+            ->assertSee('Content Planner · Desember 2026')->assertSee('Brief anggota lain');
+    }
+
+    private function draft(): ContentPlan
+    {
+        $this->actingAs($this->writer)->post(route('contents.store', $this->brand), $this->brief())->assertRedirect()->assertSessionHasNoErrors();
+
+        return ContentPlan::latest('id')->firstOrFail();
+    }
+
+    private function brief(array $override = []): array
+    {
+        return array_replace([
+            'posting_date' => now()->addDays(3)->toDateString(), 'posting_time' => '18:30',
+            'type' => 'story', 'platforms' => ['instagram' => '1', 'tiktok' => '1'],
+            'headline' => 'Story tim terjadwal', 'detail_html' => '<p>Rahasia konsep</p>',
+        ], $override);
+    }
+
+    private function change(ContentPlan $plan, string $action, array $fields = [])
+    {
+        return $this->post(route('team.change', [$plan, $action]), array_replace(['version' => $plan->teamWorkflow()->value('version') ?? 1], $fields));
+    }
+}

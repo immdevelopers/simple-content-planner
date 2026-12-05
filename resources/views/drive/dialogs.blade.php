@@ -1,4 +1,4 @@
-@if (auth()->user()->canManageDrive() && $brands->isNotEmpty())
+@if ((!$team || auth()->user()->isSuperAdmin()) && auth()->user()->canManageDrive() && $brands->isNotEmpty())
 @php
     $driveFormError = $errors->any() && old('form_kind') === 'drive';
     $packageError = $driveFormError && old('drive_action') === 'package';

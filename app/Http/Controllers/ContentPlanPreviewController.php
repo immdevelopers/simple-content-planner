@@ -23,6 +23,18 @@ class ContentPlanPreviewController extends Controller
 
     public function detail(ContentPlan $contentPlan, RichTextSanitizer $sanitizer): Response
     {
+        if (\App\Models\TeamWorkflow::enabled()) {
+            $contentPlan->load('brand.contentTypes', 'teamWorkflow.package');
+            $work = $contentPlan->teamWorkflow;
+            $members = \App\Models\User::whereIn('id', array_filter([$work?->writer_id, $work?->producer_id, $work?->uploader_id]))->pluck('name', 'id');
+
+            return response()->view('team.calendar-detail', [
+                'contentPlan' => $contentPlan,
+                'work' => $work,
+                'members' => $members,
+            ])->header('Cache-Control', 'private, no-store, max-age=0');
+        }
+
         $this->authorize('view', $contentPlan);
         $contentPlan->load('brand.contentTypes', 'images');
         $detailHtml = $sanitizer->sanitize($contentPlan->detail_html);

@@ -77,7 +77,7 @@ class MultiUserTest extends TestCase
         $this->post(route('accounts.store'), $this->accountPayload())->assertForbidden();
         $this->put(route('accounts.update', $pic), $this->accountPayload(['role' => 'super_admin']))->assertForbidden();
         $this->get(route('brands.workspace', $brand))->assertOk()->assertDontSee('id="content-form"', false)->assertDontSee('data-new-content', false)->assertSee('class="status-toggle', false);
-        $this->get(route('brands.index', ['tab' => 'settings']))->assertOk()->assertDontSee('id="account-form"', false)->assertDontSee('id="accounts-title"', false)->assertSee('PIC Konten');
+        $this->get(route('brands.index', ['tab' => 'settings']))->assertOk()->assertDontSee('id="account-form"', false)->assertDontSee('id="accounts-title"', false)->assertSee('Cam-Edit');
     }
 
     public function test_super_admin_creates_account_with_hashed_password_and_normalized_email(): void

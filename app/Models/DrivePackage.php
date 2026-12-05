@@ -47,6 +47,11 @@ class DrivePackage extends Model
         return $this->hasMany(DriveFile::class)->orderBy('position')->orderBy('id');
     }
 
+    public function teamWorkflow(): \Illuminate\Database\Eloquent\Relations\HasOne
+    {
+        return $this->hasOne(TeamWorkflow::class, 'package_id');
+    }
+
     public function browserUrl(): string
     {
         return route('brands.index', ['tab' => 'drive', 'drive_brand' => $this->brand_id, 'drive_package' => $this->id]);

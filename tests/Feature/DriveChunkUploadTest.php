@@ -83,6 +83,19 @@ class DriveChunkUploadTest extends TestCase
         $this->assertDatabaseCount('drive_files', 1);
     }
 
+    public function test_changed_chunk_count_cannot_reset_valid_upload_progress(): void
+    {
+        $token = (string) Str::uuid();
+        $bytes = str_repeat('a', DriveChunkUploadService::CHUNK_BYTES);
+        $size = strlen($bytes) * 2 + 1;
+        $this->chunk($token, $bytes, $size)->assertOk();
+        $this->chunk($token, $bytes, $size, 1)->assertOk();
+        $this->chunk($token, 'x', 1)->assertUnprocessable();
+        $this->chunk($token, 'z', $size, 2)->assertCreated();
+        $this->assertDatabaseCount('drive_files', 1);
+        $this->assertSame($size, DriveFile::sole()->size);
+    }
+
     public function test_all_existing_role_and_active_account_guards_apply_to_chunks(): void
     {
         foreach (['copywriter', 'uploader'] as $role) {
@@ -154,5 +167,22 @@ class DriveChunkUploadTest extends TestCase
         }
         $this->artisan('media:cleanup')->assertExitCode(0);
         $this->assertSame([], Storage::disk('drive')->directories('chunk-uploads/'.$this->pic->id));
+    }
+
+    public function test_retry_recovers_from_corrupt_or_incomplete_temporary_manifest(): void
+    {
+        $bytes = str_repeat('a', DriveChunkUploadService::CHUNK_BYTES);
+        foreach (['{"metadata":', '{"metadata":{},"next_index":"invalid"}'] as $corrupt) {
+            $token = (string) Str::uuid();
+            $size = strlen($bytes) + 1;
+            $this->chunk($token, $bytes, $size)->assertOk();
+            $directory = 'chunk-uploads/'.$this->pic->id.'/'.$token;
+            Storage::disk('drive')->put($directory.'/manifest.json', $corrupt);
+            $this->chunk($token, $bytes, $size)->assertOk()->assertJsonPath('next_index', 1);
+            $this->chunk($token, 'z', $size, 1)->assertCreated();
+            $file = DriveFile::where('upload_token', $token)->sole();
+            $this->assertSame(hash('sha256', $bytes.'z'), hash('sha256', Storage::disk('drive')->get($file->path)));
+            $this->assertFalse(Storage::disk('drive')->directoryExists($directory));
+        }
     }
 }

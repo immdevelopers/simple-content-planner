@@ -60,7 +60,7 @@ class DriveStorageService
             $manifest = "{$package->title}\nBrand: {$package->brand->name}\nFormat: ".DrivePackage::TYPES[$package->type]."\nTujuan: ".implode(', ', $package->platforms)."\n\n".($package->posting_date?->format('d-m-Y') ?? 'Belum dijadwalkan')."\n\nURUTAN FILE\n";
             foreach ($package->files as $file) {
                 if (! $disk->exists($file->path)) {
-                    throw new RuntimeException('Ada file yang tidak tersedia. Hubungi PIC untuk memeriksa paket.');
+                    throw new RuntimeException('Ada file yang tidak tersedia. Hubungi Cam-Edit untuk memeriksa paket.');
                 }
                 $group = match ($file->kind) {
                     'thumbnail' => 'thumbnail', 'attachment' => 'pendukung', default => 'konten'
