@@ -242,13 +242,26 @@ class TeamWork
         TeamWorkflow::query()->whereIn('stage', ['brief', 'queued', 'production', 'materials', 'ready'])
             ->with('plan')->chunkById(100, function ($workflows): void {
                 foreach ($workflows as $work) {
-                    $recipient = $work->{$work->responsibility()};
+                    $field = $work->responsibility();
+                    $recipient = $work->{$field};
                     $due = $work->dueAt();
                     if (! $recipient || ! $due || $due->gt(now()->addDay())) {
                         continue;
                     }
                     $late = $due->lte(now());
-                    $this->notice($work, $recipient, 'due:'.$work->responsibility().':'.$due->timestamp.':'.($late ? 'late' : 'soon'), $late ? 'Tugas melewati tenggat' : 'Tenggat tugas dalam 24 jam');
+                    $source = $work->id.':'.$recipient.':due:'.$field.':'.$due->timestamp.':'.($late ? 'late' : 'soon');
+                    $message = $late ? 'Tugas melewati tenggat' : 'Tenggat tugas dalam 24 jam';
+
+                    // Recheck the assignment and the member's current role in the insert itself.
+                    DB::table('team_notices')->insertOrIgnoreUsing(
+                        ['user_id', 'team_workflow_id', 'source_key', 'message', 'created_at'],
+                        DB::table('team_workflows')->join('users', 'users.id', '=', 'team_workflows.'.$field)
+                            ->where('team_workflows.id', $work->id)->where('team_workflows.version', $work->version)
+                            ->where('team_workflows.stage', $work->stage)
+                            ->where('users.id', $recipient)->where('users.is_active', true)
+                            ->where('users.role', TeamWorkflow::ROLES[$field])
+                            ->selectRaw('users.id, team_workflows.id, ?, ?, ?', [$source, $message, now()])
+                    );
                 }
             });
     }

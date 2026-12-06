@@ -31,6 +31,7 @@ Route::middleware(['auth', 'active.user'])->group(function (): void {
     Route::put('/settings/accounts/{account}', [AccountController::class, 'update'])->name('accounts.update');
     Route::patch('/settings/brands/{brand}/uploader', [TeamController::class, 'defaultUploader'])->name('team.default-uploader');
     Route::get('/team/notices', [TeamController::class, 'notices'])->name('team.notices');
+    Route::get('/team/notices/history', [TeamController::class, 'noticeHistory'])->name('team.notices.history');
     Route::post('/team/notices/{notice}/open', [TeamController::class, 'openNotice'])->whereNumber('notice')->name('team.notices.open');
     Route::get('/team/content/{contentPlan}', [TeamController::class, 'show'])->name('team.show');
     Route::post('/team/content/{contentPlan}/{action}', [TeamController::class, 'change'])
@@ -47,6 +48,7 @@ Route::middleware(['auth', 'active.user'])->group(function (): void {
     Route::patch('/drive/packages/{drivePackage}/state', [DriveController::class, 'state'])->name('drive.packages.state');
     Route::post('/drive/packages/{drivePackage}/files', [DriveController::class, 'upload'])->name('drive.files.store');
     Route::post('/drive/packages/{drivePackage}/files/chunks/{uploadId}', DriveChunkController::class)->whereUuid('uploadId')->name('drive.files.chunks');
+    Route::delete('/drive/packages/{drivePackage}/files/chunks/{uploadId}', [DriveChunkController::class, 'destroy'])->whereUuid('uploadId')->name('drive.files.chunks.destroy');
     Route::patch('/drive/packages/{drivePackage}/files/order', [DriveController::class, 'order'])->name('drive.files.order');
     Route::delete('/drive/files/{driveFile}', [DriveController::class, 'destroyFile'])->name('drive.files.destroy');
     Route::get('/drive/files/{driveFile}/preview', [DriveController::class, 'preview'])->name('drive.files.preview');

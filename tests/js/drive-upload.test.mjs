@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {DriveUploadError, uploadDriveFile, uploadDriveBatch, DRIVE_CHUNK_BYTES} from '../../resources/js/drive-upload.js';
+import {cancelDriveUpload, DriveUploadError, pendingDriveUploads, uploadDriveFile, uploadDriveBatch, DRIVE_CHUNK_BYTES} from '../../resources/js/drive-upload.js';
 
 const file = {name: 'final.mp4', size: 20};
 function transport({status = 201, contentType = 'application/json', body = '{"message":"File tersimpan."}', event = 'load'} = {}) {
@@ -112,4 +112,35 @@ test('malformed and premature chunk acknowledgements never mark a large file sav
         const {options} = chunkTransport([reply]);
         await assert.rejects(uploadDriveFile(options), error => error instanceof DriveUploadError && error.stopBatch);
     }
+});
+
+test('a reselected file resumes after reload and a different file with identical metadata does not reuse its token', async () => {
+    const records = new Map();
+    const storage = {getItem: key => records.get(key) ?? null, setItem: (key, value) => records.set(key, value), removeItem: key => records.delete(key)};
+    const sameFirstChunk = new Uint8Array(DRIVE_CHUNK_BYTES);
+    const file = tail => new File([sameFirstChunk, tail], 'large.mp4', {lastModified: 99});
+    const first = chunkTransport([{body: {message: 'part', complete: false, next_index: 1}}, {event: 'error'}]);
+    await assert.rejects(uploadDriveFile({...first.options, owner: 3, storage, file: file('a')}), error => error.stopBatch);
+    const originalUrl = first.requests[0].url;
+
+    const other = chunkTransport([{event: 'error'}]);
+    await assert.rejects(uploadDriveFile({...other.options, owner: 3, storage, file: file('b'), newToken: () => 'different-token'}));
+    assert.notEqual(other.requests[0].url, originalUrl);
+    assert.equal(pendingDriveUploads(3, first.options.url, storage).length, 2);
+    assert.equal(pendingDriveUploads(4, first.options.url, storage).length, 0);
+
+    const reloaded = chunkTransport([
+        {body: {message: 'part', complete: false, next_index: 1}},
+        {status: 201, body: {message: 'saved', complete: true, next_index: 2}},
+    ]);
+    await uploadDriveFile({...reloaded.options, owner: 3, storage, file: file('a'), newToken: () => 'unexpected-token'});
+    assert.ok(reloaded.requests.every(request => request.url === originalUrl));
+    assert.deepEqual(pendingDriveUploads(3, first.options.url, storage).map(item => item.token), ['different-token']);
+    await cancelDriveUpload({owner: 3, url: first.options.url, storage, token: 'different-token', csrf: 'csrf',
+        request: async (url, options) => {
+            assert.equal(url, other.requests[0].url);
+            assert.equal(options.method, 'DELETE');
+            return {status: 204};
+        }});
+    assert.deepEqual(pendingDriveUploads(3, first.options.url, storage), []);
 });

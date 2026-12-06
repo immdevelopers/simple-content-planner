@@ -3,6 +3,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!inbox) return;
     const list = inbox.querySelector('[data-team-notice-list]');
     const count = inbox.querySelector('[data-team-unread]');
+    const trigger = inbox.querySelector('summary');
     let reading = false;
     let previous = '';
 
@@ -15,6 +16,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const data = await response.json();
             count.textContent = data.unread > 99 ? '99+' : data.unread;
             count.hidden = !data.unread;
+            trigger.setAttribute('aria-label', data.unread ? `Notifikasi, ${data.unread} belum dibaca` : 'Notifikasi');
             const signature = JSON.stringify(data.items);
             if (signature === previous) return;
             previous = signature;

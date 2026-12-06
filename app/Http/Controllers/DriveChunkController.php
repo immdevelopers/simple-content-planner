@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\DriveChunkRequest;
+use App\Http\Requests\DriveRequest;
 use App\Models\DrivePackage;
 use App\Services\DriveChunkUploadService;
 use Illuminate\Validation\ValidationException;
@@ -24,5 +25,12 @@ class DriveChunkController extends Controller
 
             return response()->json(['message' => 'Upload belum selesai. Bagian yang sudah diterima tetap tersimpan; coba Upload kembali.'], 503);
         }
+    }
+
+    public function destroy(DriveRequest $request, DrivePackage $drivePackage, string $uploadId, DriveChunkUploadService $uploads)
+    {
+        $uploads->cancel($drivePackage, $request->user(), $uploadId);
+
+        return response()->noContent();
     }
 }

@@ -5,15 +5,16 @@ namespace App\Services;
 use App\Models\ContentPlan;
 use App\Models\TeamWorkflow;
 use App\Models\User;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 class TeamDashboard
 {
-    private const OWNER_STAGES = [
-        'writer_id' => ['brief'],
-        'producer_id' => ['queued', 'production', 'materials'],
-        'uploader_id' => ['ready'],
+    public const REVIEW_REASONS = [
+        'unassigned' => 'Belum ada penugasan',
+        'legacy' => 'Status produksi lama',
+        'owner' => 'Penanggung jawab perlu diperiksa',
     ];
 
     public function data(Request $request, string $tab): array
@@ -30,19 +31,26 @@ class TeamDashboard
                 $query->orWhere($field, $id);
             }
         });
-        $active = fn ($query, $id) => $query->where(function ($q) use ($id): void {
-            foreach (self::OWNER_STAGES as $field => $stages) {
-                $q->orWhere(fn ($q) => $q->whereIn('stage', $stages)->whereNotNull($field)->where($field, $id));
+        $current = static function ($query, User $member, bool $active) {
+            $field = array_search($member->role, TeamWorkflow::ROLES, true);
+            if (! $member->is_active || $field === false) {
+                return $query->whereRaw('1 = 0');
             }
-        });
-        $counts = fn (int $id): array => [
-            'active' => $active(clone $scope, $id)->count(),
-            'waiting' => $assigned(clone $scope, $id)->whereNotIn('stage', ['published', 'review'])->whereNot(fn ($q) => $active($q, $id))->count(),
-            'done' => $assigned(clone $scope, $id)->where('stage', 'published')->count(),
+
+            $query->where($field, $member->id);
+
+            return $active
+                ? $query->whereIn('stage', TeamWorkflow::OWNER_STAGES[$field])
+                : $query->whereNotIn('stage', [...TeamWorkflow::OWNER_STAGES[$field], 'published', 'review']);
+        };
+        $counts = fn (User $member): array => [
+            'active' => $current(clone $scope, $member, true)->count(),
+            'waiting' => $current(clone $scope, $member, false)->count(),
+            'done' => $assigned(clone $scope, $member->id)->where('stage', 'published')->count(),
         ];
-        $personal = $counts($viewer->id);
-        $personCounts = $tab === 'space' && $person->id !== $viewer->id ? $counts($person->id) : $personal;
-        $focus = $personal['active'] ? $this->inPriorityOrder($active(clone $scope, $viewer->id))->first() : null;
+        $personal = $counts($viewer);
+        $personCounts = $tab === 'space' && $person->id !== $viewer->id ? $counts($person) : $personal;
+        $focus = $personal['active'] ? $this->inPriorityOrder($current(clone $scope, $viewer, true))->first() : null;
         $adminOverview = $tab === 'overview' && $viewer->isSuperAdmin() && $request->query('summary') !== 'mine';
         $teamRoster = $adminOverview ? $this->teamRoster($personnel) : collect();
         $teamActivity = $adminOverview ? $this->recentActivity() : collect();
@@ -52,16 +60,27 @@ class TeamDashboard
         $tasks = null;
         $review = null;
         $daily = null;
+        $reviewBrand = null;
+        $reviewMonth = null;
+        $reviewReason = null;
         if ($tab === 'space' && $mode === 'review' && $viewer->isSuperAdmin()) {
-            $review = $this->plansToReview()->with('brand', 'teamWorkflow')
-                ->when($search !== '', $matches)->orderByDesc('posting_date')
+            $reviewBrand = filter_var($request->query('review_brand'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) ?: null;
+            $month = $request->query('review_month');
+            $reviewMonth = is_string($month) && preg_match('/^(20\d{2}|2100)-(0[1-9]|1[0-2])$/D', $month)
+                ? CarbonImmutable::createFromFormat('!Y-m', $month, 'Asia/Jakarta') : null;
+            $reason = $request->query('review_reason');
+            $reviewReason = is_string($reason) && isset(self::REVIEW_REASONS[$reason]) ? $reason : null;
+            $review = $this->plansToReview($reviewReason)->with('brand', 'teamWorkflow')
+                ->when($reviewBrand, fn ($query) => $query->where('brand_id', $reviewBrand))
+                ->when($reviewMonth, fn ($query) => $query->forMonth($reviewMonth->year, $reviewMonth->month))
+                ->when($search !== '', $matches)->orderByDesc('posting_date')->orderByDesc('id')
                 ->paginate(15, pageName: 'tasks_page')->withQueryString();
         } elseif ($tab === 'space') {
             $mode = $mode === 'review' ? 'active' : $mode;
-            $daily = $person->is_active ? $this->dailyTasks($active(clone $scope, $person->id), $person) : null;
+            $daily = $person->is_active ? $this->dailyTasks($current(clone $scope, $person, true)) : null;
             $scope = match ($mode) {
-                'active' => $active($scope, $person->id),
-                'waiting' => $assigned($scope, $person->id)->whereNotIn('stage', ['published', 'review'])->whereNot(fn ($q) => $active($q, $person->id)),
+                'active' => $current($scope, $person, true),
+                'waiting' => $current($scope, $person, false),
                 'done' => $assigned($scope, $person->id)->where('stage', 'published'),
             };
             $tasks = $this->inPriorityOrder($scope)
@@ -69,25 +88,33 @@ class TeamDashboard
                 ->paginate(15, pageName: 'tasks_page')->withQueryString();
         }
 
-        return ['teamPersonnel' => $personnel, 'teamPerson' => $person, 'teamMode' => $mode, 'teamTasks' => $tasks, 'teamReview' => $review, 'teamPersonal' => $personal, 'teamPersonCounts' => $personCounts, 'teamFocus' => $focus, 'teamSearch' => $search, 'teamDaily' => $daily, ...compact('teamRoster', 'teamActivity', 'teamReviewCount')];
+        return ['teamPersonnel' => $personnel, 'teamPerson' => $person, 'teamMode' => $mode, 'teamTasks' => $tasks, 'teamReview' => $review, 'teamPersonal' => $personal, 'teamPersonCounts' => $personCounts, 'teamFocus' => $focus, 'teamSearch' => $search, 'teamDaily' => $daily, ...compact('teamRoster', 'teamActivity', 'teamReviewCount', 'reviewBrand', 'reviewMonth', 'reviewReason')];
     }
 
-    private function plansToReview()
+    private function plansToReview(?string $reason = null)
     {
-        return ContentPlan::query()->where(function ($query): void {
-            $query->whereDoesntHave('teamWorkflow')->orWhereHas('teamWorkflow', function ($work): void {
-                $work->where('stage', 'review');
-                foreach (self::OWNER_STAGES as $field => $stages) {
-                    $work->orWhere(fn ($q) => $q->whereIn('stage', $stages)->whereNotExists(
-                        fn ($member) => $member->from('users')->whereColumn('users.id', 'team_workflows.'.$field)
-                            ->where('is_active', true)->where('role', TeamWorkflow::ROLES[$field])
-                    ));
-                }
-            });
+        return ContentPlan::query()->where(function ($query) use ($reason): void {
+            if ($reason === null || $reason === 'unassigned') {
+                $query->orWhere(fn ($plan) => $plan->where('is_made', false)->whereDoesntHave('teamWorkflow'));
+            }
+            if ($reason === null || $reason === 'legacy') {
+                $query->orWhere(fn ($plan) => $plan->where('is_made', true)->whereDoesntHave('teamWorkflow'))
+                    ->orWhereHas('teamWorkflow', fn ($work) => $work->where('stage', 'review'));
+            }
+            if ($reason === null || $reason === 'owner') {
+                $query->orWhereHas('teamWorkflow', function ($work): void {
+                    foreach (TeamWorkflow::OWNER_STAGES as $field => $stages) {
+                        $work->orWhere(fn ($q) => $q->whereIn('stage', $stages)->whereNotExists(
+                            fn ($member) => $member->from('users')->whereColumn('users.id', 'team_workflows.'.$field)
+                                ->where('is_active', true)->where('role', TeamWorkflow::ROLES[$field])
+                        ));
+                    }
+                });
+            }
         });
     }
 
-    private function dailyTasks($query, User $person): array
+    private function dailyTasks($query): array
     {
         $now = now('Asia/Jakarta')->toImmutable();
         $tomorrow = $now->addDay()->startOfDay();
@@ -95,7 +122,6 @@ class TeamDashboard
         $tasks = $query->with('plan:id,brand_id,headline,type,posting_date,posting_time')
             ->orderBy('id')
             ->get()
-            ->filter(fn (TeamWorkflow $work) => TeamWorkflow::ROLES[$work->responsibility()] === $person->role)
             ->map(function (TeamWorkflow $work) use ($now): ?array {
                 $due = $work->dueAt()?->toImmutable()->setTimezone('Asia/Jakarta');
                 if ($due) {
@@ -141,10 +167,12 @@ class TeamDashboard
     private function teamRoster($personnel)
     {
         $assignments = null;
-        foreach (self::OWNER_STAGES as $field => $stages) {
+        foreach (TeamWorkflow::OWNER_STAGES as $field => $stages) {
             $slots = implode(', ', array_fill(0, count($stages), '?'));
-            $byRole = DB::table('team_workflows')->whereNotNull($field)
-                ->selectRaw("$field AS person_id, id AS workflow_id, stage, CASE WHEN stage IN ($slots) THEN 1 ELSE 0 END AS current_slot", $stages);
+            $byRole = DB::table('team_workflows')->join('users', 'users.id', '=', 'team_workflows.'.$field)
+                ->where(fn ($q) => $q->where('stage', 'published')->orWhere(fn ($member) => $member
+                    ->where('users.is_active', true)->where('users.role', TeamWorkflow::ROLES[$field])))
+                ->selectRaw("$field AS person_id, team_workflows.id AS workflow_id, stage, CASE WHEN stage IN ($slots) THEN 1 ELSE 0 END AS current_slot", $stages);
             $assignments = $assignments ? $assignments->unionAll($byRole) : $byRole;
         }
         $unique = DB::query()->fromSub($assignments, 'assignments')

@@ -7,6 +7,8 @@ use App\Models\ContentPlan;
 use App\Models\TeamWorkflow;
 use App\Models\User;
 use App\Services\TeamWork;
+use App\Support\PlannerNavigation;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -89,13 +91,33 @@ class TeamController extends Controller
     {
         abort_unless(TeamWorkflow::enabled(), 404);
         $query = DB::table('team_notices')->where('user_id', $request->user()->id);
-        $items = (clone $query)->join('team_workflows', 'team_workflows.id', '=', 'team_notices.team_workflow_id')
-            ->join('content_plans', 'content_plans.id', '=', 'team_workflows.content_plan_id')
-            ->orderByDesc('team_notices.id')->limit(12)->get(['team_notices.id', 'message', 'read_at', 'headline'])
+        $items = $this->noticeItems(clone $query)
+            ->orderByRaw('CASE WHEN team_notices.read_at IS NULL THEN 0 ELSE 1 END')
+            ->orderByDesc('team_notices.id')->limit(12)->get()
             ->map(fn ($notice) => [...(array) $notice, 'url' => route('team.notices.open', $notice->id)]);
 
         return response()->json(['unread' => (clone $query)->whereNull('read_at')->count(), 'items' => $items])
             ->header('Cache-Control', 'private, no-store');
+    }
+
+    public function noticeHistory(Request $request)
+    {
+        abort_unless(TeamWorkflow::enabled(), 404);
+        $unreadOnly = $request->boolean('unread');
+        $query = DB::table('team_notices')->where('user_id', $request->user()->id);
+        $notices = $this->noticeItems($query)->when($unreadOnly, fn ($items) => $items->whereNull('team_notices.read_at'))
+            ->orderByDesc('team_notices.id')->paginate(20)->withQueryString();
+        $tabs = PlannerNavigation::tabs($request->user(), true);
+
+        return response()->view('team.notice-history', compact('notices', 'unreadOnly', 'tabs'))
+            ->header('Cache-Control', 'private, no-store');
+    }
+
+    private function noticeItems(Builder $query): Builder
+    {
+        return $query->join('team_workflows', 'team_workflows.id', '=', 'team_notices.team_workflow_id')
+            ->join('content_plans', 'content_plans.id', '=', 'team_workflows.content_plan_id')
+            ->select('team_notices.id', 'team_notices.message', 'team_notices.read_at', 'team_notices.created_at', 'content_plans.headline');
     }
 
     public function openNotice(Request $request, int $notice)

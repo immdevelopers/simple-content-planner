@@ -195,6 +195,11 @@
 .team-search label svg{color:var(--tw-muted)}
 .team-search label input{min-width:0;width:min(230px,32vw);background:transparent;border:0;color:var(--tw-ink);padding:8px 0;font:inherit;font-size:12px}
 .team-search label input::placeholder{color:var(--tw-muted)}
+.team-review-search{flex-wrap:wrap;justify-content:flex-end}
+.team-review-search label{max-width:min(100%,230px)}
+.team-review-search label:has(select){padding:0;background:transparent}
+.team-review-search :is(select,.studio-select){min-width:0;width:100%}
+.team-review-search label input[type=month]{width:auto}
 .team-inbox-filters{display:flex;gap:13px;flex-wrap:wrap;padding:0 16px}
 .team-inbox-filters a{padding:6px 1px;font-size:12px;font-weight:640;text-decoration:none;color:var(--tw-muted);border-bottom:2px solid transparent}
 .team-inbox-filters a[aria-current=page]{border-color:var(--tw-accent);color:var(--tw-ink)}

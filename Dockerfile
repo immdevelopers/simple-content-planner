@@ -37,6 +37,10 @@ COPY resources ./resources
 COPY vite.config.js ./
 RUN npm run build
 
+FROM assets AS frontend-tests
+COPY tests/js ./tests/js
+RUN --network=none npm run test:ui
+
 FROM php AS production
 COPY app ./app
 COPY bootstrap ./bootstrap

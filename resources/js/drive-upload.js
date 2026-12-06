@@ -1,32 +1,107 @@
 export class DriveUploadError extends Error {
-    constructor(message, stopBatch = false) { super(message); this.stopBatch = stopBatch; }
+    constructor(message, stopBatch = false, status = null) { super(message); this.stopBatch = stopBatch; this.status = status; }
 }
 
 export const DRIVE_CHUNK_BYTES = 4 * 1024 * 1024;
 const uploadTokens = new WeakMap();
+const uploadLifetime = 24 * 60 * 60 * 1000;
+
+function browserStorage() {
+    try { return globalThis.localStorage; } catch { return null; }
+}
+
+function pendingKey(owner, url) {
+    return `imm-drive-uploads:v1:${owner}:${url}`;
+}
+
+export function pendingDriveUploads(owner, url, storage = browserStorage()) {
+    if (!owner || !storage) return [];
+    try {
+        const entries = JSON.parse(storage.getItem(pendingKey(owner, url)));
+        if (!Array.isArray(entries)) return [];
+        return entries.filter(entry => entry && typeof entry.token === 'string' && typeof entry.name === 'string'
+            && Number.isFinite(entry.updatedAt) && entry.updatedAt > Date.now() - uploadLifetime);
+    } catch {
+        return [];
+    }
+}
+
+function updatePendingUpload(owner, url, storage, token, entry = null) {
+    if (!owner || !storage) return;
+    try {
+        const entries = pendingDriveUploads(owner, url, storage).filter(item => item.token !== token);
+        if (entry) entries.push({...entry, token, updatedAt: Date.now()});
+        if (entries.length) storage.setItem(pendingKey(owner, url), JSON.stringify(entries));
+        else storage.removeItem(pendingKey(owner, url));
+    } catch { /* Current-tab retry still works when storage is unavailable. */ }
+}
+
+async function fileFingerprint(file, count) {
+    const subtle = globalThis.crypto?.subtle;
+    if (!subtle) return null;
+    // Hash ordered, fixed-size chunks so identity covers every byte without loading a video into memory.
+    const hashes = new Uint8Array(count * 32);
+    for (let index = 0; index < count; index++) {
+        const offset = index * DRIVE_CHUNK_BYTES;
+        const part = await file.slice(offset, offset + DRIVE_CHUNK_BYTES).arrayBuffer();
+        hashes.set(new Uint8Array(await subtle.digest('SHA-256', part)), index * 32);
+    }
+    const digest = new Uint8Array(await subtle.digest('SHA-256', hashes));
+    return Array.from(digest, byte => byte.toString(16).padStart(2, '0')).join('');
+}
+
+export async function cancelDriveUpload({owner, url, token, csrf, storage = browserStorage(), request = globalThis.fetch}) {
+    const response = await request(`${url}/chunks/${encodeURIComponent(token)}`, {
+        method: 'DELETE', headers: {Accept: 'application/json', 'X-CSRF-TOKEN': csrf},
+        signal: AbortSignal.timeout(10000),
+    });
+    if (response.status !== 204) throw new DriveUploadError('Upload belum dapat dibatalkan. Periksa koneksi dan akses akun.');
+    updatePendingUpload(owner, url, storage, token);
+}
 
 export function uploadDriveFile(options) {
     return options.file.size > DRIVE_CHUNK_BYTES ? uploadDriveChunks(options) : uploadDriveRequest(options);
 }
 
 async function uploadDriveChunks(options) {
-    const {file, url, fields, onProgress, newToken = () => crypto.randomUUID()} = options;
+    const {file, url, fields, onProgress, owner, storage = browserStorage(), newToken = () => crypto.randomUUID()} = options;
     let tokens = uploadTokens.get(file);
     if (!tokens) { tokens = new Map(); uploadTokens.set(file, tokens); }
-    const key = `${url}|${fields.find(([name]) => name === 'kind')?.[1] || ''}`;
-    if (!tokens.has(key)) tokens.set(key, newToken());
+    const kind = fields.find(([name]) => name === 'kind')?.[1] || '';
+    const key = `${owner ?? ''}|${url}|${kind}`;
     const count = Math.ceil(file.size / DRIVE_CHUNK_BYTES);
+    const fingerprint = owner && storage ? await fileFingerprint(file, count) : null;
+    const identity = fingerprint ? {fingerprint, name: file.name, size: file.size, kind} : null;
+    const saved = identity && pendingDriveUploads(owner, url, storage).find(item =>
+        item.fingerprint === fingerprint && item.name === identity.name && item.size === identity.size && item.kind === kind);
+    const token = saved?.token ?? tokens.get(key) ?? newToken();
+    tokens.set(key, token);
+    if (identity) updatePendingUpload(owner, url, storage, token, identity);
     let index = 0;
-    while (index < count) {
-        const offset = index * DRIVE_CHUNK_BYTES;
-        const part = file.slice(offset, Math.min(file.size, offset + DRIVE_CHUNK_BYTES));
-        const result = await uploadDriveRequest({...options, timeoutMs: options.timeoutMs ?? 120000, url: `${url}/chunks/${tokens.get(key)}`,
-            fields: [...fields, ['name', file.name], ['size', String(file.size)], ['count', String(count)], ['index', String(index)]],
-            file: part, fileField: 'chunk', fileName: file.name, chunkIndex: index, chunkCount: count,
-            onProgress: fraction => onProgress?.((offset + part.size * fraction) / file.size)});
-        if (result.complete) { tokens.delete(key); onProgress?.(1); return; }
-        index = result.next_index;
-        onProgress?.(Math.min(1, index * DRIVE_CHUNK_BYTES / file.size));
+    try {
+        while (index < count) {
+            const offset = index * DRIVE_CHUNK_BYTES;
+            const part = file.slice(offset, Math.min(file.size, offset + DRIVE_CHUNK_BYTES));
+            const result = await uploadDriveRequest({...options, timeoutMs: options.timeoutMs ?? 120000, url: `${url}/chunks/${token}`,
+                fields: [...fields, ['name', file.name], ['size', String(file.size)], ['count', String(count)], ['index', String(index)]],
+                file: part, fileField: 'chunk', fileName: file.name, chunkIndex: index, chunkCount: count,
+                onProgress: fraction => onProgress?.((offset + part.size * fraction) / file.size)});
+            if (result.complete) {
+                tokens.delete(key);
+                updatePendingUpload(owner, url, storage, token);
+                onProgress?.(1);
+                return;
+            }
+            if (identity) updatePendingUpload(owner, url, storage, token, identity);
+            index = result.next_index;
+            onProgress?.(Math.min(1, index * DRIVE_CHUNK_BYTES / file.size));
+        }
+    } catch (error) {
+        if (error.status === 410) {
+            tokens.delete(key);
+            updatePendingUpload(owner, url, storage, token);
+        }
+        throw error;
     }
     throw new DriveUploadError('File belum terkonfirmasi lengkap. Coba Upload kembali.', true);
 }
@@ -60,7 +135,7 @@ function uploadDriveRequest({url, fields, file, onProgress, timeoutMs = 600000, 
                 : xhr.status === 413 ? 'File melewati batas server.' : 'Upload belum berhasil.';
             const detail = result && typeof result === 'object' ? Object.values(result.errors || {}).flat().find(value => typeof value === 'string') || result.message : null;
             if (typeof detail === 'string') message = detail;
-            reject(new DriveUploadError(message, auth || invalidSuccess));
+            reject(new DriveUploadError(message, auth || invalidSuccess, xhr.status));
         };
         xhr.onerror = () => reject(new DriveUploadError('Koneksi terputus. Pilihan file tetap tersedia untuk dicoba kembali.', true));
         xhr.ontimeout = () => reject(new DriveUploadError('Upload melewati batas waktu. Periksa koneksi lalu coba kembali.', true));

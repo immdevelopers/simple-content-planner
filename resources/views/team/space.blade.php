@@ -4,6 +4,7 @@
     $spaceParams = ['tab' => 'space', 'person' => $teamPerson->id, 'tasks' => $teamMode];
     $page = $teamReview ?? $teamTasks;
     $modeIcons = ['active' => 'i-cut', 'waiting' => 'i-timer', 'done' => 'i-frame-check'];
+    $filtered = $teamSearch !== '' || ($teamReview && ($reviewBrand || $reviewMonth || $reviewReason));
 @endphp
 <section class="team-workbench team-space" aria-labelledby="my-space-title" data-studio-scroll>
     <header class="team-mast team-page-heading team-space-heading">
@@ -33,12 +34,17 @@
 
     <section class="team-surface team-task-inbox team-space-inbox" aria-labelledby="team-inbox-title">
         <div class="team-inbox-head">
-            <div><h2 id="team-inbox-title">{{ $modes[$teamMode] }}</h2><p>{{ $page->total() }} {{ $teamMode === 'review' ? 'konten' : 'tugas' }} @if ($teamSearch !== '') ditemukan @endif</p></div>
-            <form method="GET" action="{{ route('brands.index') }}" class="team-search" role="search">
+            <div><h2 id="team-inbox-title">{{ $modes[$teamMode] }}</h2><p>{{ $page->total() }} {{ $teamMode === 'review' ? 'konten' : 'tugas' }} @if ($filtered) ditemukan @endif</p></div>
+            <form method="GET" action="{{ route('brands.index') }}" class="team-search {{ $teamReview ? 'team-review-search' : '' }}" role="search">
                 @foreach ($spaceParams as $key => $value) <input type="hidden" name="{{ $key }}" value="{{ $value }}"> @endforeach
                 <label><svg aria-hidden="true"><use href="#i-search"/></svg><span class="sr-only">Cari tugas</span><input type="search" name="task_q" value="{{ $teamSearch }}" maxlength="100" placeholder="Cari judul atau brand"></label>
-                <button class="btn" type="submit">Cari</button>
-                @if ($teamSearch !== '')<a class="team-text-link" href="{{ route('brands.index', $spaceParams) }}">Reset</a>@endif
+                @if ($teamReview)
+                    <label><span class="sr-only">Brand</span><select name="review_brand"><option value="">Semua brand</option>@foreach ($brands->sortBy('name') as $brand)<option value="{{ $brand->id }}" @selected($reviewBrand === $brand->id)>{{ $brand->name }}</option>@endforeach</select></label>
+                    <label><span class="sr-only">Periode peninjauan</span><input type="month" name="review_month" value="{{ $reviewMonth?->format('Y-m') }}" min="2000-01" max="2100-12"></label>
+                    <label><span class="sr-only">Alasan peninjauan</span><select name="review_reason"><option value="">Semua alasan</option>@foreach (\App\Services\TeamDashboard::REVIEW_REASONS as $reason => $label)<option value="{{ $reason }}" @selected($reviewReason === $reason)>{{ $label }}</option>@endforeach</select></label>
+                @endif
+                <button class="btn" type="submit">{{ $teamReview ? 'Terapkan' : 'Cari' }}</button>
+                @if ($filtered)<a class="team-text-link" href="{{ route('brands.index', $spaceParams) }}">Reset</a>@endif
             </form>
         </div>
         @if ($viewer->isSuperAdmin())
@@ -52,11 +58,11 @@
             @forelse ($teamReview as $plan)
                 <article class="team-inbox-row">
                     <div class="team-row-identity"><span class="team-icon-tile" aria-hidden="true"><svg><use href="#i-note"/></svg></span><div><h3>{{ $plan->headline }}</h3><p>{{ $plan->brand->name }} · {{ $plan->type_label }}</p></div></div>
-                    <div class="team-row-status"><span class="team-status" data-stage="review">Perlu ditinjau</span><small>{{ $plan->teamWorkflow ? 'Periksa penanggung jawab aktif' : ($plan->is_made ? 'Produksi pernah ditandai selesai' : 'Belum punya penugasan') }}</small></div>
+                    <div class="team-row-status"><span class="team-status" data-stage="review">Perlu ditinjau</span><small>{{ $plan->teamStage() === 'review' ? 'Produksi pernah ditandai selesai' : ($plan->teamWorkflow ? 'Periksa penanggung jawab aktif' : 'Belum punya penugasan') }}</small></div>
                     <div class="team-row-schedule"><small>Jadwal tayang</small><strong>{{ $plan->posting_date->format('d/m') }} @if ($plan->posting_time) · {{ substr($plan->posting_time, 0, 5) }} WIB @endif</strong></div>
                     <a class="btn" href="{{ $plan->teamUrl() }}">Tinjau penugasan <svg aria-hidden="true"><use href="#i-chevron-right"/></svg></a>
                 </article>
-            @empty <p class="team-empty-copy">{{ $teamSearch !== '' ? 'Tidak ada konten yang cocok dengan pencarian.' : 'Tidak ada planner yang perlu ditinjau.' }}</p> @endforelse
+            @empty <p class="team-empty-copy">{{ $filtered ? 'Tidak ada konten yang cocok dengan filter.' : 'Tidak ada planner yang perlu ditinjau.' }}</p> @endforelse
         @else
             @forelse ($teamTasks as $task)
                 @php

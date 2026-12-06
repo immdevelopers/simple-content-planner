@@ -1,5 +1,5 @@
 import { copyPlainText } from './clipboard';
-import { uploadDriveFile, uploadDriveBatch } from './drive-upload';
+import { cancelDriveUpload, pendingDriveUploads, uploadDriveFile, uploadDriveBatch, DRIVE_CHUNK_BYTES } from './drive-upload';
 
 const drivePickerStates = new WeakMap();
 const uploadRetries = new WeakMap();
@@ -274,6 +274,45 @@ document.addEventListener('DOMContentLoaded', () => {
         try { sessionStorage.setItem(captionKey, caption.value); } catch { /* Upload retry does not depend on browser storage. */ }
     };
 
+    const pending = document.querySelector('[data-drive-pending]');
+    const pendingForm = pending?.closest('.drive-upload-area').querySelector('[data-drive-upload]');
+    const uploadOwner = pending?.dataset.drivePending;
+    let cancelling = false;
+    function renderPendingUploads() {
+        if (!pendingForm) return;
+        const entries = pendingDriveUploads(uploadOwner, pendingForm.action);
+        const pendingStatus = pending.querySelector('[data-drive-pending-status]');
+        pending.hidden = !entries.length && !pendingStatus.textContent;
+        const names = {asset: 'Konten utama / slide', attachment: 'File pendukung', thumbnail: 'Thumbnail'};
+        pending.querySelector('[data-drive-pending-list]').replaceChildren(...entries.map(entry => {
+            const row = document.createElement('li');
+            const caption = document.createElement('span');
+            caption.textContent = `${entry.name} · ${names[entry.kind] ?? 'File'}`;
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'btn';
+            button.textContent = 'Batalkan upload';
+            button.setAttribute('aria-label', `Batalkan upload ${entry.name}`);
+            button.disabled = cancelling || Boolean(document.querySelector('[data-drive-upload][aria-busy=true]'));
+            button.addEventListener('click', async () => {
+                if (cancelling) return;
+                cancelling = true;
+                pendingStatus.textContent = '';
+                renderPendingUploads();
+                try {
+                    await cancelDriveUpload({
+                        owner: uploadOwner, url: pendingForm.action, token: entry.token, csrf: pendingForm.elements._token.value,
+                    });
+                } catch (error) { pendingStatus.textContent = error.message || 'Upload belum dapat dibatalkan.'; }
+                finally { cancelling = false; renderPendingUploads(); }
+            });
+            row.append(caption, button);
+            return row;
+        }));
+    }
+    renderPendingUploads();
+    window.addEventListener('storage', renderPendingUploads);
+
     document.querySelectorAll('[data-drive-upload]').forEach((form) => {
         const input = form.querySelector('input[type=file]');
         const picked = form.querySelector('[data-drive-picked]');
@@ -287,7 +326,7 @@ document.addEventListener('DOMContentLoaded', () => {
         });
         form.addEventListener('submit', async (event) => {
             event.preventDefault();
-            if (document.querySelector('[data-drive-upload][aria-busy=true]')) return;
+            if (cancelling || document.querySelector('[data-drive-upload][aria-busy=true]')) return;
             const files = uploadRetries.get(form) || [...input.files];
             if (!files.length) return;
             const progressArea = form.querySelector('.drive-upload-progress');
@@ -307,18 +346,24 @@ document.addEventListener('DOMContentLoaded', () => {
             ])].map(control => ({control, disabled: control.disabled}));
             form.setAttribute('aria-busy', 'true');
             locked.forEach(({control}) => { control.disabled = true; });
+            renderPendingUploads();
             let failed;
             try {
                 failed = await uploadDriveBatch(files, async (file, index) => {
-                    status.textContent = `Mengunggah ${index + 1}/${files.length}: ${file.name}`;
+                    const progressLabel = `Mengunggah ${index + 1}/${files.length}: ${file.name}`;
+                    status.textContent = file.size > DRIVE_CHUNK_BYTES ? `Memeriksa file: ${file.name}` : progressLabel;
                     try {
-                        await uploadDriveFile({url: form.action, fields, file,
-                            onProgress: fraction => { progress.value = Math.min(99, ((sent + file.size * fraction) / Math.max(1, total)) * 100); }});
+                        await uploadDriveFile({url: form.action, fields, file, owner: uploadOwner,
+                            onProgress: fraction => {
+                                if (status.textContent !== progressLabel) status.textContent = progressLabel;
+                                progress.value = Math.min(99, ((sent + file.size * fraction) / Math.max(1, total)) * 100);
+                            }});
                     } finally { sent += file.size; }
                 });
             } finally {
                 form.removeAttribute('aria-busy');
                 locked.forEach(({control, disabled}) => { control.disabled = disabled; });
+                renderPendingUploads();
             }
             if (!failed.length) { uploadRetries.delete(form); progress.value = 100; status.textContent = 'Semua file tersimpan. Memuat paket…'; preserveCaption(); window.location.reload(); return; }
             uploadRetries.set(form, failed.map(({file}) => file));

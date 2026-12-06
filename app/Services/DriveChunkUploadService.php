@@ -40,6 +40,11 @@ class DriveChunkUploadService
                         $removed++;
                     }
                 }
+                foreach ($disk->files($root) as $file) {
+                    if (str_ends_with($file, '.cancelled') && $disk->lastModified($file) < time() - 86400) {
+                        $disk->delete($file);
+                    }
+                }
             } finally {
                 flock($lock, LOCK_UN);
                 fclose($lock);
@@ -52,6 +57,36 @@ class DriveChunkUploadService
     private function invalid(string $message): never
     {
         throw ValidationException::withMessages(['chunk' => $message]);
+    }
+
+    public function cancel(DrivePackage $package, User $user, string $token): void
+    {
+        $disk = Storage::disk('drive');
+        $root = 'chunk-uploads/'.$user->id;
+        $directory = $root.'/'.strtolower($token);
+        if (! $disk->directoryExists($root)) {
+            return;
+        }
+
+        $lock = fopen($disk->path($root.'/.lock'), 'c');
+        if (! $lock || ! flock($lock, LOCK_EX)) {
+            throw new RuntimeException('Upload sedang diproses. Coba kembali.');
+        }
+        try {
+            if (! $disk->directoryExists($directory) || DriveFile::where('upload_token', strtolower($token))->exists()) {
+                return;
+            }
+            $manifest = $directory.'/manifest.json';
+            $session = $disk->exists($manifest) ? json_decode($disk->get($manifest), true) : null;
+            $packageId = $session['metadata']['package_id'] ?? null;
+            abort_if($packageId !== null && (int) $packageId !== $package->id, 403);
+            if (! $disk->put($directory.'.cancelled', '') || ! $disk->deleteDirectory($directory)) {
+                throw new RuntimeException('Upload belum dapat dibatalkan. Coba kembali.');
+            }
+        } finally {
+            flock($lock, LOCK_UN);
+            fclose($lock);
+        }
     }
 
     public function accept(DrivePackage $package, User $user, string $token, array $data, UploadedFile $chunk): array
@@ -75,6 +110,7 @@ class DriveChunkUploadService
             throw new RuntimeException('Upload sedang diproses. Coba kembali.');
         }
         try {
+            abort_if($disk->exists($directory.'.cancelled'), 410, 'Upload sudah dibatalkan. Pilih ulang file untuk mulai lagi.');
             $metadata = ['package_id' => $package->id, 'user_id' => $user->id, 'name' => $data['name'], 'size' => $size, 'count' => $count, 'kind' => $data['kind']];
             if ($saved = DriveFile::where('upload_token', $token)->first()) {
                 abort_unless((int) $saved->drive_package_id === $package->id && (int) $saved->uploaded_by === $user->id, 403);

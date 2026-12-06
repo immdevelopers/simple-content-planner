@@ -60,6 +60,28 @@ class DriveChunkUploadTest extends TestCase
         $this->get($this->package->browserUrl())->assertOk()->assertSee('final.mp4');
     }
 
+    public function test_cancelling_a_partial_upload_releases_its_slot_without_removing_saved_files(): void
+    {
+        $token = (string) Str::uuid();
+        $first = str_repeat('a', DriveChunkUploadService::CHUNK_BYTES);
+        $size = strlen($first) + 1;
+        $this->chunk($token, $first, $size)->assertOk();
+        $different = $this->package->brand->drivePackages()->create([
+            'created_by' => $this->pic->id, 'title' => 'Other package', 'type' => 'story', 'status' => 'draft', 'platforms' => ['instagram'],
+        ]);
+        $cancel = fn (DrivePackage $package, string $id) => route('drive.files.chunks.destroy', [$package, $id]);
+        $this->deleteJson($cancel($different, $token))->assertForbidden();
+        $this->deleteJson($cancel($this->package, $token))->assertNoContent();
+        $this->deleteJson($cancel($this->package, $token))->assertNoContent();
+        $this->chunk($token, $first, $size)->assertGone();
+
+        $replacement = (string) Str::uuid();
+        $this->chunk($replacement, $first, $size)->assertOk();
+        $this->chunk($replacement, 'b', $size, 1)->assertCreated();
+        $this->deleteJson($cancel($this->package, $replacement))->assertNoContent();
+        $this->assertDatabaseHas('drive_files', ['upload_token' => $replacement]);
+    }
+
     public function test_chunk_order_metadata_owner_and_package_are_checked_before_assembly(): void
     {
         $token = (string) Str::uuid();

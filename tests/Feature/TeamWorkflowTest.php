@@ -306,6 +306,59 @@ class TeamWorkflowTest extends TestCase
             ->assertSee('Content Planner · Desember 2026')->assertSee('Brief anggota lain');
     }
 
+    public function test_changed_role_moves_incompatible_tasks_into_review_and_stops_deadline_reminders(): void
+    {
+        $plan = $this->draft();
+        $plan->teamWorkflow()->update(['brief_due_at' => now()->subHour()]);
+        $this->writer->update(['role' => 'uploader']);
+
+        $this->actingAs($this->writer->fresh())->get(route('brands.index', ['tab' => 'space']))
+            ->assertOk()->assertViewHas('teamPersonal', ['active' => 0, 'waiting' => 0, 'done' => 0])
+            ->assertViewHas('teamTasks', fn ($tasks) => $tasks->total() === 0);
+        $this->artisan('team:remind')->assertSuccessful();
+        $this->assertDatabaseMissing('team_notices', ['user_id' => $this->writer->id, 'message' => 'Tugas melewati tenggat']);
+
+        $this->actingAs($this->admin)->get(route('brands.index', ['tab' => 'space', 'tasks' => 'review', 'review_reason' => 'owner']))
+            ->assertOk()->assertViewHas('teamReview', fn ($review) => $review->pluck('id')->all() === [$plan->id]);
+        $this->get(route('brands.index', ['tab' => 'overview']))->assertOk()
+            ->assertViewHas('teamRoster', fn ($roster) => $roster->firstWhere('person.id', $this->writer->id)['active'] === 0);
+    }
+
+    public function test_review_filters_combine_brand_month_and_reason(): void
+    {
+        $unassigned = ContentPlan::factory()->for($this->brand)->create(['posting_date' => '2026-12-01', 'is_made' => false]);
+        $legacy = ContentPlan::factory()->for($this->brand)->create(['posting_date' => '2026-12-02', 'is_made' => true]);
+        ContentPlan::factory()->for($this->brand)->create(['posting_date' => '2026-11-30', 'is_made' => false]);
+        ContentPlan::factory()->create(['posting_date' => '2026-12-02', 'is_made' => false]);
+        ContentPlan::factory()->for($this->brand)->create(['posting_date' => '2026-12-05', 'is_made' => true])
+            ->teamWorkflow()->create(['stage' => 'published']);
+
+        $filters = ['tab' => 'space', 'tasks' => 'review', 'review_brand' => $this->brand->id, 'review_month' => '2026-12'];
+        foreach (['unassigned' => $unassigned, 'legacy' => $legacy] as $reason => $expected) {
+            $this->actingAs($this->admin)->get(route('brands.index', [...$filters, 'review_reason' => $reason]))
+                ->assertOk()->assertViewHas('teamReview', fn ($review) => $review->pluck('id')->all() === [$expected->id]);
+        }
+    }
+
+    public function test_bell_prioritizes_old_unread_notices_and_history_is_private_and_paginated(): void
+    {
+        $plan = $this->draft();
+        $work = $plan->teamWorkflow;
+        for ($index = 0; $index < 22; $index++) {
+            DB::table('team_notices')->insert([
+                'user_id' => $this->writer->id, 'team_workflow_id' => $work->id, 'source_key' => "qa-history-$index",
+                'message' => "Pengingat QA $index", 'created_at' => now(), 'read_at' => $index === 0 ? null : now(),
+            ]);
+        }
+
+        $this->get(route('team.notices'))->assertOk()
+            ->assertJsonPath('unread', 1)->assertJsonCount(12, 'items')->assertJsonPath('items.0.message', 'Pengingat QA 0');
+        $this->get(route('team.notices.history', ['unread' => 1]))->assertOk()
+            ->assertSee('Pengingat QA 0')->assertDontSee('Pengingat QA 21');
+        $this->get(route('team.notices.history', ['page' => 2]))->assertOk()->assertSee('Pengingat QA 0');
+        $this->actingAs($this->producer)->get(route('team.notices.history'))->assertOk()->assertDontSee('Pengingat QA 0');
+    }
+
     private function draft(): ContentPlan
     {
         $this->actingAs($this->writer)->post(route('contents.store', $this->brand), $this->brief())->assertRedirect()->assertSessionHasNoErrors();

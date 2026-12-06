@@ -21,6 +21,12 @@ class TeamWorkflow extends Model
 
     public const ROLES = ['writer_id' => 'copywriter', 'producer_id' => 'pic', 'uploader_id' => 'uploader'];
 
+    public const OWNER_STAGES = [
+        'writer_id' => ['brief'],
+        'producer_id' => ['queued', 'production', 'materials'],
+        'uploader_id' => ['ready'],
+    ];
+
     public const EVENT_LABELS = [
         'assign' => 'Penugasan diperbarui',
         'send' => 'Brief dikirim',
@@ -64,12 +70,13 @@ class TeamWorkflow extends Model
 
     public function responsibility(): ?string
     {
-        return match ($this->stage) {
-            'brief' => 'writer_id',
-            'queued', 'production', 'materials' => 'producer_id',
-            'ready' => 'uploader_id',
-            default => null,
-        };
+        foreach (self::OWNER_STAGES as $field => $stages) {
+            if (in_array($this->stage, $stages, true)) {
+                return $field;
+            }
+        }
+
+        return null;
     }
 
     public function dueAt(): ?CarbonInterface
