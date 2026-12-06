@@ -55,7 +55,7 @@ RUN mkdir -p storage/app/private storage/app/public storage/framework/cache/data
     && ln -s /app/storage/app/public public/storage \
     && chown -R www-data:www-data storage bootstrap/cache
 
-ENV APP_ENV=production APP_DEBUG=false LOG_CHANNEL=stderr
+ENV APP_ENV=production APP_DEBUG=false LOG_CHANNEL=stderr TEAM_WORKFLOW_ENABLED=true
 USER www-data
 RUN php artisan package:discover --ansi \
     && frankenphp validate --config /etc/frankenphp/Caddyfile --adapter caddyfile

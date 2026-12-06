@@ -6,7 +6,7 @@ Aplikasi memakai alur Ringkasan → Brand → workspace / editor konten, dengan 
 
 ### Alur kerja tim
 
-Di lingkungan uji, jalankan migrasi lalu set `TEAM_WORKFLOW_ENABLED=true`. Pengaturan ini menambahkan My Space serta memberlakukan akses per role dan penugasan. Sebelum aktivasi produksi, cadangkan database dan storage bersama, verifikasi akses media privat, dan buat akun personel melalui Pengaturan dengan alamat login yang sudah disepakati. Jalankan Laravel scheduler tiap menit untuk pengingat. Lonceng memperbarui notifikasi akun tiap empat detik saat halaman aktif, dan membuka notifikasi akan menandainya dibaca. Perintah Artisan team:remind dapat dipakai untuk memeriksa pengingat secara lokal.
+Di lingkungan uji, jalankan migrasi lalu set `TEAM_WORKFLOW_ENABLED=true`. Image Docker produksi mengaktifkan mode tim melalui variabel container. Konfigurasi tersebut menampilkan My Space serta memberlakukan akses per peran dan penugasan. Simpan cadangan database dan storage bersama, verifikasi akses media privat, dan kelola akun personel melalui Pengaturan. Jalankan Laravel scheduler tiap menit untuk pengingat. Lonceng memperbarui notifikasi akun tiap empat detik saat halaman aktif, dan membuka notifikasi akan menandainya dibaca. Perintah Artisan `team:remind` dapat dipakai untuk memeriksa pengingat.
 
 Planner lama dan paket Drive dipertahankan oleh migrasi. Iboy dapat memilih **My Space → Perlu ditinjau** untuk menugaskan planner tanpa PIC atau memilih paket lama sebagai paket aktif. Paket lama yang telah siap dan masih valid dapat diteruskan dengan menetapkan Uploader. Sebelum mengubah konfigurasi pada instalasi yang sudah menjalankan mode tim, gunakan mode pemeliharaan dan pastikan prosedur pemulihan database, berkas, dan aturan akses sudah diuji.
 
@@ -14,11 +14,12 @@ Tab Pengaturan menyediakan akun dan peran. Super Admin dapat menambah anggota de
 
 | Aksi | Super Admin | Copywriter | Cam-Edit | Uploader |
 | --- | --- | --- | --- | --- |
-| Lihat semua brand, kalender, detail, media, PDF & Drive | Ya | Ya | Ya | Ya |
-| Buat / edit planner, script, catatan, media | Ya | Ya | Tidak | Tidak |
-| Ubah centang selesai | Ya | Tidak | Ya | Tidak |
-| Upload dan kelola paket Drive | Ya | Tidak | Ya | Tidak |
-| Unduh paket siap publish | Ya | Tidak | Ya | Ya |
+| Lihat Ringkasan, My Space, dan Kalender global | Ya | Ya | Ya | Ya |
+| Lihat detail brief, media planner, dan PDF | Semua | Tugas sendiri | Brief yang diterima | Tidak |
+| Buat brief dan edit draf | Ya | Draf yang ditugaskan | Tidak | Tidak |
+| Siapkan paket dan serahkan materi | Ya | Tidak | Tugas sendiri | Tidak |
+| Buka My Drive dan unduh paket siap publish | Ya | Tidak | Tidak | Ya |
+| Konfirmasi platform tayang | Ya | Tidak | Tidak | Tugas sendiri |
 | Hapus planner; buat / edit / hapus brand | Ya | Tidak | Tidak | Tidak |
 | Tambah / edit / aktifkan akun, peran, password | Ya | Tidak | Tidak | Tidak |
 
