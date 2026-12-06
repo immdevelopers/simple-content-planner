@@ -49,6 +49,7 @@ COPY artisan composer.json ./
 COPY --from=vendor /app/vendor ./vendor
 COPY --from=assets /app/public/build ./public/build
 COPY docker/Caddyfile /etc/frankenphp/Caddyfile
+COPY --chmod=755 docker/start-production.sh /usr/local/bin/start-production
 
 RUN mkdir -p storage/app/private storage/app/public storage/framework/cache/data \
         storage/framework/sessions storage/framework/views storage/logs \
@@ -61,6 +62,6 @@ RUN php artisan package:discover --ansi \
     && frankenphp validate --config /etc/frankenphp/Caddyfile --adapter caddyfile
 
 EXPOSE 8080
-CMD ["frankenphp", "run", "--config", "/etc/frankenphp/Caddyfile", "--adapter", "caddyfile"]
+CMD ["/usr/local/bin/start-production"]
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s \
     CMD ["php", "-r", "exit(@file_get_contents('http://127.0.0.1:8080/up') === false ? 1 : 0);"]

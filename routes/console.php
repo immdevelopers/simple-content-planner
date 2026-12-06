@@ -23,4 +23,9 @@ Artisan::command('team:remind', function (\App\Services\TeamWork $work): void {
     }
 })->purpose('Create reminders for active team assignments');
 
-Schedule::command('team:remind')->everyMinute()->withoutOverlapping();
+$reminders = Schedule::command('team:remind')->everyMinute()->withoutOverlapping();
+
+if (app()->isProduction()) {
+    Schedule::useCache('database');
+    $reminders->onOneServer();
+}
