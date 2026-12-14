@@ -1,6 +1,15 @@
 #!/bin/bash
 set -u
 
+release=${SCP_RELEASE:-}
+if [[ "$release" =~ ^[a-f0-9]{40}$ ]]; then
+    state=${SCP_SCHEDULER_STATE:-}
+    if [[ ! ${SCP_SCHEDULER_SLOT:-} =~ ^[[:digit:]]+:${release}$ || -z "$state" || ! -w "$state/lock" ]]; then
+        printf 'Production release requires the current SCP deployment runner and its scheduler lock.\n' >&2
+        exit 1
+    fi
+fi
+
 frankenphp run --config /etc/frankenphp/Caddyfile --adapter caddyfile &
 web_pid=$!
 

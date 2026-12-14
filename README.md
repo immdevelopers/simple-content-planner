@@ -560,6 +560,10 @@ sudo systemctl start scp-cd.service
 Unit systemd dan skrip host ada di `deployment/`. Salinan aktif skrip ada di
 `/usr/local/lib/scp-cd/deploy.sh`. Nginx mengambil upstream situs ini dari
 `/etc/scp-cd/upstream.conf` dan bergantian memakai port loopback 3251 dan 3252.
+Pasang versi `deployment/deploy.sh` dari rilis ini ke lokasi aktif sebelum
+promosi pertama. Image berlabel SHA Git membutuhkan slot scheduler dan mount
+lock yang disiapkan skrip tersebut. Jika host masih memakai skrip lama, image
+berhenti sebelum web atau scheduler berjalan dan sebelum migrasi dijalankan.
 
 Image produksi menggunakan batas PHP 512 MB per file, 600 MB per request, dan
 timeout 600 detik untuk unggahan My Drive. Sesuaikan batas body dan timeout

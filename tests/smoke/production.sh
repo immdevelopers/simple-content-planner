@@ -2,10 +2,24 @@
 set -euo pipefail
 
 image=${1:?Pass the production image tag}
+revision=0123456789abcdef0123456789abcdef01234567
+if rejected=$(timeout 20s docker run --rm --network none --env "SCP_RELEASE=$revision" "$image" 2>&1); then
+    echo 'Production image accepted an old deployment runner without scheduler ownership.' >&2
+    exit 1
+fi
+grep -Fx 'Production release requires the current SCP deployment runner and its scheduler lock.' <<< "$rejected"
+
 container=$(docker run --rm -d --network none \
     --env 'APP_KEY=base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=' \
     --env DB_CONNECTION=sqlite --env DB_DATABASE=/tmp/scp-smoke.sqlite \
-    --env SCP_RELEASE=ci-smoke "$image")
+    --env "SCP_RELEASE=$revision" --env "SCP_SCHEDULER_SLOT=3251:$revision" \
+    --env SCP_SCHEDULER_STATE=/run/scp-scheduler \
+    --tmpfs /run/scp-scheduler:rw,uid=1001,gid=1001,mode=0775 \
+    --entrypoint bash "$image" -ec '
+        touch "$SCP_SCHEDULER_STATE/lock"
+        printf "%s\n" "$SCP_SCHEDULER_SLOT" > "$SCP_SCHEDULER_STATE/active"
+        exec /usr/local/bin/start-production
+    ')
 
 cleanup() {
     if (( $? != 0 )); then docker logs "$container" >&2 || true; fi
