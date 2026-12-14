@@ -60,7 +60,7 @@
             @can('update',$plan)<button class="btn" type="button" data-open-modal="content-modal" data-team-edit-id="{{ $plan->id }}" data-content="{{ json_encode($payload) }}">
                 <span class="icon"><svg><use href="#i-edit"/></svg></span>Edit
             </button>@endcan
-            @can('delete',$plan)<form method="POST" action="{{ route('contents.destroy', $plan) }}" data-confirm="Hapus konten ini?">
+            @can('delete',$plan)<form method="POST" action="{{ route('contents.destroy', $plan) }}" data-confirm="Keluarkan jadwal dari kalender? Jadwal berproses atau terkait paket masuk arsip. Tugas dan pengingatnya berhenti, sementara riwayat, paket dan file tetap tersimpan. Jadwal tanpa riwayat atau paket akan dihapus.">
                 @csrf @method('DELETE')
                 <button class="btn danger" type="submit"><span class="icon"><svg><use href="#i-trash"/></svg></span>Hapus</button>
             </form>@endcan

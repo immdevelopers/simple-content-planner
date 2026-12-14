@@ -117,6 +117,8 @@ class BrandContentPlanTest extends TestCase
         ])->assertRedirect();
 
         $this->assertNotSame($oldKey, $brand->fresh()->logo_path);
+        Storage::disk('public')->assertExists($oldKey);
+        $this->artisan('media:cleanup')->assertSuccessful();
         Storage::disk('public')->assertMissing($oldKey);
         Storage::disk('public')->assertExists($brand->fresh()->logo_path);
     }
@@ -135,6 +137,7 @@ class BrandContentPlanTest extends TestCase
         ])->assertRedirect();
 
         $this->assertNull($brand->fresh()->logo_path);
+        $this->artisan('media:cleanup')->assertSuccessful();
         Storage::disk('public')->assertMissing("brands/{$user->id}/logos/old-logo.png");
     }
 
@@ -195,6 +198,7 @@ class BrandContentPlanTest extends TestCase
 
         $key = $plan->images()->first()->file_path;
         $this->actingAs($user)->delete(route('contents.destroy', $plan))->assertRedirect();
+        $this->artisan('media:cleanup')->assertSuccessful();
         Storage::disk('public')->assertMissing($key);
     }
 
@@ -238,6 +242,7 @@ class BrandContentPlanTest extends TestCase
             'sort_order' => 1,
         ]);
         Storage::disk('public')->assertExists($kept->file_path);
+        $this->artisan('media:cleanup')->assertSuccessful();
         Storage::disk('public')->assertMissing($removed->file_path);
         Storage::disk('public')->assertExists(
             $plan->images()->where('original_name', 'new-image.png')->firstOrFail()->file_path,
@@ -555,6 +560,7 @@ class BrandContentPlanTest extends TestCase
 
         $this->assertDatabaseMissing('content_plans', ['id' => $plan->id]);
         $this->assertDatabaseMissing('content_images', ['id' => $image->id]);
+        $this->artisan('media:cleanup')->assertSuccessful();
         Storage::disk('public')->assertMissing($brand->logo_path);
         Storage::disk('public')->assertMissing($image->file_path);
     }

@@ -104,7 +104,7 @@ class DriveChunkUploadService
         $disk = Storage::disk('drive');
         $root = 'chunk-uploads/'.$user->id;
         $directory = $root.'/'.$token;
-        $disk->makeDirectory($root);
+        $this->storage->ensureDirectory($root);
         $lock = fopen($disk->path($root.'/.lock'), 'c');
         if (! $lock || ! flock($lock, LOCK_EX)) {
             throw new RuntimeException('Upload sedang diproses. Coba kembali.');
@@ -114,7 +114,7 @@ class DriveChunkUploadService
             $metadata = ['package_id' => $package->id, 'user_id' => $user->id, 'name' => $data['name'], 'size' => $size, 'count' => $count, 'kind' => $data['kind']];
             if ($saved = DriveFile::where('upload_token', $token)->first()) {
                 abort_unless((int) $saved->drive_package_id === $package->id && (int) $saved->uploaded_by === $user->id, 403);
-                if ($saved->size !== $size || $saved->original_name !== $this->storage->safeName($data['name']) || $saved->kind !== $data['kind']) {
+                if ($saved->upload_digest !== null || $saved->size !== $size || $saved->original_name !== $this->storage->safeName($data['name']) || $saved->kind !== $data['kind']) {
                     $this->invalid('Kode upload sudah digunakan untuk file yang berbeda. Pilih ulang file.');
                 }
 
@@ -155,9 +155,6 @@ class DriveChunkUploadService
                 if (count($disk->directories($root)) >= 3) {
                     $this->invalid('Maksimal 3 upload besar belum selesai. Lanjutkan file yang tertunda atau coba setelah 24 jam.');
                 }
-                if (disk_free_space($disk->path($root)) < $size * 2 + 104857600) {
-                    $this->invalid('Ruang penyimpanan belum cukup untuk upload ini. Hubungi Super Admin.');
-                }
                 $session = ['metadata' => $metadata, 'next_index' => 0];
             }
             if ($index > $session['next_index']) {
@@ -169,16 +166,20 @@ class DriveChunkUploadService
                     $this->invalid('Isi bagian upload berubah. Pilih ulang file lalu coba kembali.');
                 }
             } else {
-                $stream = fopen($chunk->getRealPath(), 'rb');
-                try {
-                    if (! $disk->put($part, $stream)) {
-                        throw new RuntimeException('Bagian file belum dapat disimpan.');
+                $this->storage->withVolumeLock(function () use ($disk, $part, $chunk, $directory): void {
+                    $disk->makeDirectory($directory);
+                    $this->storage->requireSpace($chunk->getSize(), $disk->path($directory));
+                    $stream = fopen($chunk->getRealPath(), 'rb');
+                    try {
+                        if (! is_resource($stream) || ! $disk->put($part, $stream)) {
+                            throw new RuntimeException('Bagian file belum dapat disimpan.');
+                        }
+                    } finally {
+                        if (is_resource($stream)) {
+                            fclose($stream);
+                        }
                     }
-                } finally {
-                    if (is_resource($stream)) {
-                        fclose($stream);
-                    }
-                }
+                });
                 $session['next_index']++;
             }
             // Commit progress only after the complete new manifest is on disk.
@@ -188,7 +189,29 @@ class DriveChunkUploadService
             if ($session['next_index'] < $count) {
                 return ['complete' => false, 'next_index' => $session['next_index']];
             }
-            $assembled = $disk->path($directory.'/assembled');
+            $this->storage->withVolumeLock(function () use ($disk, $directory, $size, $count, $package, $user, $data, $token): void {
+                $this->finalize($disk, $directory, $size, $count, $package, $user, $data, $token);
+            });
+            try {
+                $disk->deleteDirectory($directory);
+            } catch (Throwable $exception) {
+                report($exception); // The persisted receipt still makes retries idempotent.
+            }
+
+            return ['complete' => true, 'next_index' => $count];
+        } finally {
+            flock($lock, LOCK_UN);
+            fclose($lock);
+        }
+    }
+
+    private function finalize($disk, string $directory, int $size, int $count, DrivePackage $package, User $user, array $data, string $token): void
+    {
+        $staged = $directory.'/assembled';
+        try {
+            $disk->delete($staged);
+            $this->storage->requireSpace($size, $disk->path($directory));
+            $assembled = $disk->path($staged);
             $output = fopen($assembled, 'wb');
             if (! $output) {
                 throw new RuntimeException('File belum dapat dirakit.');
@@ -217,21 +240,15 @@ class DriveChunkUploadService
             $file = new UploadedFile($assembled, $data['name'], null, null, true);
             try {
                 Validator::make(['files' => [$file]], ['files.*' => DriveUploadRequest::fileRules($data['kind'])])->validate();
-                $this->uploads->store($package, $user, [$file], $data['kind'], $token);
+                $this->uploads->store($package, $user, [$file], $data['kind'], $token, $staged);
             } catch (ValidationException $exception) {
                 $disk->deleteDirectory($directory);
                 throw $exception;
             }
-            try {
-                $disk->deleteDirectory($directory);
-            } catch (Throwable $exception) {
-                report($exception); // The persisted receipt still makes retries idempotent.
-            }
-
-            return ['complete' => true, 'next_index' => $count];
         } finally {
-            flock($lock, LOCK_UN);
-            fclose($lock);
+            if ($disk->exists($staged)) {
+                rescue(fn () => $disk->delete($staged), report: true);
+            }
         }
     }
 }

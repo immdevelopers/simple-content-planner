@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Brand;
 use App\Models\ContentPlan;
 use App\Models\User;
+use App\Services\DrivePlannerSelection;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
@@ -102,6 +103,7 @@ class TeamWorkflowTest extends TestCase
         $this->change($plan, 'handoff')->assertRedirect();
         $this->assertSame('ready', $package->fresh()->status);
         $this->get($package->preparationUrl())->assertForbidden();
+        $this->archiveAndRestore($plan, []);
 
         $this->actingAs($this->uploader);
         $notice = DB::table('team_notices')->where('user_id', $this->uploader->id)->orderByDesc('id')->value('id');
@@ -121,9 +123,13 @@ class TeamWorkflowTest extends TestCase
         $this->actingAs($this->uploader);
         $this->change($plan, 'publish', ['confirmed' => 1, 'platform' => 'instagram', 'published_url' => 'https://example.test/story'])->assertRedirect($package->browserUrl());
         $this->assertSame('ready', $plan->teamWorkflow()->value('stage'));
+        $this->archiveAndRestore($plan, ['instagram']);
+        $this->actingAs($this->uploader);
         $this->change($plan, 'asset_revision', ['reason' => 'Terlambat untuk revisi.'])->assertSessionHasErrors('workflow');
         $this->change($plan, 'publish', ['confirmed' => 1, 'platform' => 'tiktok'])->assertRedirect();
         $this->assertSame('published', $plan->teamWorkflow()->value('stage'));
+        $this->archiveAndRestore($plan, ['instagram', 'tiktok']);
+        $this->actingAs($this->uploader);
         $this->get(route('brands.index', ['tab' => 'drive']))
             ->assertOk()->assertViewHas('drivePackages', fn ($packages) => $packages->total() === 0);
         $this->get(route('brands.index', ['tab' => 'drive', 'drive_view' => 'published']))
@@ -133,6 +139,146 @@ class TeamWorkflowTest extends TestCase
         $this->change($plan, 'correct_publication', ['platform' => 'tiktok', 'reason' => 'Konfirmasi terlalu dini.'])->assertRedirect();
         $this->assertSame(['instagram'], array_keys($plan->teamWorkflow()->first()->publications));
         $this->assertDatabaseHas('team_workflow_events', ['action' => 'correct_publication', 'actor_id' => $this->admin->id]);
+    }
+
+    private function archiveAndRestore(ContentPlan $plan, array $platforms): void
+    {
+        $work = $plan->teamWorkflow()->with('package.files')->firstOrFail();
+        $path = $work->package->files->first()->path;
+        $events = DB::table('team_workflow_events')->where('team_workflow_id', $work->id)->count();
+        $this->actingAs($this->admin)->delete(route('contents.destroy', $plan))->assertRedirect(route('contents.archive', $plan->brand));
+        $this->assertSoftDeleted($plan);
+        $this->get(route('contents.archive', $this->brand))->assertOk()->assertSee($plan->headline);
+        $this->get($plan->teamUrl())->assertOk()->assertSee('Riwayat aktivitas');
+        $this->delete(route('brands.destroy', $plan->brand))->assertSessionHasErrors('brand');
+        $this->actingAs($this->uploader)->get($work->package->browserUrl())->assertOk()->assertDontSee('Konfirmasi tayang');
+        $this->change($plan, 'publish', ['platform' => 'tiktok', 'confirmed' => 1])->assertNotFound();
+        $this->get(route('drive.packages.bundle', $work->package))->assertOk();
+        $this->patch(route('contents.restore', $plan))->assertForbidden();
+        $this->actingAs($this->admin)->patch(route('contents.restore', $plan))->assertRedirect();
+        $this->assertNotSoftDeleted($plan);
+        $this->assertSame($work->publications, $work->fresh()->publications);
+        $this->assertEqualsCanonicalizing($platforms, array_keys($work->fresh()->publications ?? []));
+        $this->assertSame($work->stage, $work->fresh()->stage);
+        $this->assertSame($work->package_id, $work->fresh()->package_id);
+        $this->assertSame($events + 2, DB::table('team_workflow_events')->where('team_workflow_id', $work->id)->count());
+        Storage::disk('drive')->assertExists($path);
+    }
+
+    public function test_legacy_multiple_packages_block_send_and_admin_can_recover_an_existing_production(): void
+    {
+        $plan = $this->draft();
+        $data = ['created_by' => $this->admin->id, 'title' => 'Materi lama', 'type' => 'single', 'platforms' => ['instagram'], 'status' => 'draft'];
+        $chosen = $this->brand->drivePackages()->create($data + ['content_plan_id' => $plan->id]);
+        $this->brand->drivePackages()->create($data + ['content_plan_id' => $plan->id]);
+        $selection = ['producer_id' => $this->producer->id, 'uploader_id' => $this->uploader->id, 'confirmed' => 1];
+        $this->get($plan->teamUrl())->assertSee('Minta Super Admin memilih paket');
+        $this->change($plan, 'send', $selection)->assertSessionHasErrors('workflow');
+        $this->assertNull($plan->teamWorkflow()->value('package_id'));
+        $plan->teamWorkflow()->update(['stage' => 'production', 'producer_id' => $this->producer->id, 'uploader_id' => $this->uploader->id]);
+        $this->actingAs($this->producer);
+        $this->change($plan, 'assign', ['package_id' => $chosen->id])->assertForbidden();
+        $this->actingAs($this->admin);
+        $this->change($plan, 'assign', ['package_id' => $chosen->id])->assertSessionHasNoErrors();
+        $this->assertSame('production', $plan->teamWorkflow()->value('stage'));
+        $this->assertSame($chosen->id, $plan->teamWorkflow()->value('package_id'));
+        $this->assertSame(2, $plan->drivePackages()->count());
+    }
+
+    public function test_ready_legacy_package_must_be_valid_and_cannot_skip_unfinished_production(): void
+    {
+        $plan = $this->draft();
+        $plan->update(['type' => 'single']);
+        $data = ['created_by' => $this->admin->id, 'content_plan_id' => $plan->id, 'title' => 'Legacy single',
+            'type' => 'single', 'platforms' => ['instagram'], 'status' => 'ready', 'caption' => 'Caption lama'];
+        $package = $this->brand->drivePackages()->create($data);
+        $foreign = Brand::factory()->create()->drivePackages()->create($data);
+        $this->actingAs($this->admin);
+        $this->change($plan, 'assign', ['package_id' => $foreign->id, 'uploader_id' => $this->uploader->id])->assertSessionHasErrors('workflow');
+        foreach ([1, 2] as $position) {
+            $path = "fixture/legacy-$position.png";
+            Storage::disk('drive')->put($path, 'synthetic');
+            $package->files()->create([
+                'uploaded_by' => $this->admin->id, 'path' => $path, 'kind' => 'asset', 'position' => $position, 'size' => 9,
+                'mime_type' => 'image/png', 'original_name' => "asset-$position.png",
+            ]);
+        }
+        $selection = ['package_id' => $package->id, 'uploader_id' => $this->uploader->id];
+        $this->change($plan, 'assign', $selection)->assertSessionHasErrors('workflow');
+        $package->files()->where('position', 2)->delete();
+        Storage::disk('drive')->delete('fixture/legacy-1.png');
+        $this->change($plan, 'assign', $selection)->assertSessionHasErrors('workflow');
+        $this->assertNull($plan->teamWorkflow()->value('package_id'));
+        Storage::disk('drive')->put('fixture/legacy-1.png', 'synthetic');
+        $this->change($plan, 'assign', $selection)->assertRedirect();
+        $this->assertSame('brief', $plan->teamWorkflow()->value('stage'));
+        $this->assertSame($package->id, $plan->teamWorkflow()->value('package_id'));
+        $this->assertSame('draft', $package->fresh()->status);
+        $this->assertSame('Caption lama', $package->fresh()->caption);
+        $this->assertSame(1, $package->files()->count());
+    }
+
+    public function test_schedule_updates_automatic_deadlines_and_preserves_confirmed_manual_deadlines(): void
+    {
+        $this->travelTo(Carbon::parse('2026-12-13 10:00', 'Asia/Jakarta'));
+        $plan = $this->draft();
+        $this->put(route('contents.update', $plan), $this->brief(['posting_date' => '2026-12-20', 'workflow_version' => 1]))->assertSessionHasNoErrors();
+        $this->change($plan, 'send', ['producer_id' => $this->producer->id, 'uploader_id' => $this->uploader->id, 'confirmed' => 1])->assertSessionHasNoErrors();
+        $this->actingAs($this->admin);
+        $this->change($plan, 'schedule', ['posting_date' => '2026-12-25', 'posting_time' => '18:30'])->assertSessionHasNoErrors();
+        $work = $plan->teamWorkflow()->first();
+        $this->assertSame('2026-12-23 18:30', $work->brief_due_at->timezone('Asia/Jakarta')->format('Y-m-d H:i'));
+        $this->assertSame('2026-12-24 18:30', $work->production_due_at->timezone('Asia/Jakarta')->format('Y-m-d H:i'));
+        $this->change($plan, 'assign', ['production_due_at' => '2026-12-22T00:10'])->assertSessionHasNoErrors();
+        $earlier = ['posting_date' => '2026-12-21', 'posting_time' => '23:50'];
+        $this->change($plan, 'schedule', $earlier)->assertSessionHasErrors('workflow');
+        $this->change($plan, 'schedule', $earlier + ['confirm_manual_deadlines' => 1])->assertSessionHasNoErrors();
+        $this->assertSame('2026-12-22 00:10', $work->fresh()->production_due_at->timezone('Asia/Jakarta')->format('Y-m-d H:i'));
+        $this->assertSame('2026-12-19 23:50', $work->fresh()->brief_due_at->timezone('Asia/Jakarta')->format('Y-m-d H:i'));
+    }
+
+    public function test_handoff_requires_the_exact_reviewed_material_revision_for_each_edit(): void
+    {
+        $plan = $this->draft();
+        $plan->teamWorkflow()->update(['stage' => 'materials', 'producer_id' => $this->producer->id, 'uploader_id' => $this->uploader->id]);
+        $package = $this->brand->drivePackages()->create([
+            'content_plan_id' => $plan->id, 'created_by' => $this->producer->id,
+            ...DrivePlannerSelection::metadata($plan),
+            'status' => 'draft', 'caption' => 'Caption awal',
+        ]);
+        $plan->teamWorkflow()->update(['package_id' => $package->id]);
+        $this->actingAs($this->producer);
+        $this->postJson(route('drive.files.store', $package), ['kind' => 'asset', 'files' => [UploadedFile::fake()->image('main.png')]])->assertCreated();
+        $asset = $package->files()->sole();
+        $mutations = [
+            fn () => $this->put(route('drive.packages.update', $package), [
+                'brand_id' => $this->brand->id, 'content_plan_id' => $plan->id,
+                'planner_month' => $plan->posting_date->format('Y-m'), 'caption' => 'Caption ditinjau',
+            ])->assertRedirect(),
+            fn () => $this->postJson(route('drive.files.store', $package), ['kind' => 'attachment', 'files' => [UploadedFile::fake()->image('extra.png')]])->assertCreated(),
+            fn () => $this->patch(route('drive.files.order', $package), ['items' => [[
+                'id' => $asset->id, 'kind' => 'asset', 'position' => 1, 'notes' => 'Arahan baru dan judul slide', 'label' => 'Slide utama',
+            ]]])->assertRedirect(),
+            fn () => $this->postJson(route('drive.files.store', $package), ['kind' => 'thumbnail', 'files' => [UploadedFile::fake()->image('thumb.png')]])->assertCreated(),
+            fn () => $this->delete(route('drive.files.destroy', $package->files()->where('kind', 'attachment')->firstOrFail()))->assertRedirect(),
+        ];
+        $events = DB::table('team_workflow_events')->count();
+        $version = $plan->teamWorkflow()->value('version');
+        $this->change($plan, 'handoff', ['material_revision' => null])->assertSessionHasErrors('workflow');
+        foreach ($mutations as $mutate) {
+            $atReview = $package->fresh()->material_revision;
+            $mutate();
+            $this->assertSame($atReview + 1, $package->fresh()->material_revision);
+            $this->change($plan, 'handoff', ['material_revision' => $atReview])->assertSessionHasErrors('workflow');
+            $this->assertSame('draft', $package->fresh()->status);
+            $this->assertSame($version, $plan->teamWorkflow()->value('version'));
+            $this->assertSame($events, DB::table('team_workflow_events')->count());
+            $this->assertDatabaseMissing('team_notices', ['user_id' => $this->uploader->id, 'message' => 'Materi siap tayang']);
+        }
+        $this->change($plan, 'handoff')->assertRedirect();
+        $this->assertSame('ready', $package->fresh()->status);
+        $this->assertSame('Caption ditinjau', $package->fresh()->caption);
+        $this->assertSame(1, DB::table('team_notices')->where('message', 'Materi siap tayang')->count());
     }
 
     public function test_assignment_and_notice_scope_do_not_leak_other_users_tasks(): void
@@ -234,15 +380,36 @@ class TeamWorkflowTest extends TestCase
         $space = route('brands.index', ['tab' => 'space']);
         $this->actingAs($this->producer)->get($space.'&person='.$other->id)
             ->assertOk()
-            ->assertSeeInOrder(['Tugas hari ini', 'Kerjakan dulu', $late->headline, $today->headline, 'Reminder tenggat', $tomorrow->headline])
-            ->assertSee('Jadwal tayang hari ini · Jam belum diatur')
+            ->assertSeeInOrder(['Tugas hari ini', 'Kerjakan dulu', $unslotted->headline, $late->headline, $today->headline, 'Reminder tenggat', $tomorrow->headline])
+            ->assertSee('Tenggat · 23:59')
             ->assertDontSee($private->teamUrl())
-            ->assertViewHas('teamDaily', fn ($daily) => $daily['late_count'] === 1
-                && $daily['today']->pluck('task.content_plan_id')->all() === [$late->id, $today->id, $unslotted->id]
+            ->assertViewHas('teamDaily', fn ($daily) => $daily['late_count'] === 2
+                && $daily['today']->pluck('task.content_plan_id')->all() === [$unslotted->id, $late->id, $today->id]
                 && $daily['upcoming']->pluck('task.content_plan_id')->all() === [$tomorrow->id, $lastDay->id]);
 
         $this->actingAs($this->admin)->get($space.'&person='.$other->id)
             ->assertOk()->assertSee($private->teamUrl())->assertDontSee($late->teamUrl());
+    }
+
+    public function test_focus_inbox_and_reminder_use_the_same_automatic_brief_deadline(): void
+    {
+        $this->travelTo(Carbon::parse('2026-12-18 00:15', 'Asia/Jakarta'));
+        $later = ContentPlan::factory()->for($this->brand)->create([
+            'headline' => 'Manual jatuh tempo tanggal 19', 'posting_date' => '2026-12-20', 'posting_time' => '00:10',
+        ]);
+        $later->teamWorkflow()->create(['writer_id' => $this->writer->id, 'brief_due_at' => '2026-12-19 00:10:00']);
+        $first = ContentPlan::factory()->for($this->brand)->create([
+            'headline' => 'Otomatis jatuh tempo tanggal 18', 'posting_date' => '2026-12-20', 'posting_time' => '00:10',
+        ]);
+        $first->teamWorkflow()->create(['writer_id' => $this->writer->id]);
+        $this->actingAs($this->writer)->get(route('brands.index', ['tab' => 'overview']))
+            ->assertOk()->assertViewHas('teamFocus', fn ($task) => $task->content_plan_id === $first->id);
+        $this->get(route('brands.index', ['tab' => 'space']))
+            ->assertOk()->assertViewHas('teamTasks', fn ($tasks) => $tasks->pluck('content_plan_id')->all() === [$first->id, $later->id]);
+        $this->artisan('team:remind')->assertSuccessful();
+        $this->artisan('team:remind')->assertSuccessful();
+        $this->assertSame(1, DB::table('team_notices')->where('team_workflow_id', $first->teamWorkflow()->value('id'))
+            ->where('message', 'Tugas melewati tenggat')->count());
     }
 
     public function test_admin_overview_shows_all_personnel_and_deduplicates_workload(): void
@@ -377,6 +544,12 @@ class TeamWorkflowTest extends TestCase
 
     private function change(ContentPlan $plan, string $action, array $fields = [])
     {
-        return $this->post(route('team.change', [$plan, $action]), array_replace(['version' => $plan->teamWorkflow()->value('version') ?? 1], $fields));
+        $work = $plan->teamWorkflow()->first();
+        $defaults = ['version' => $work?->version ?? 1];
+        if ($action === 'handoff' && $work?->package) {
+            $defaults['material_revision'] = $work->package->material_revision;
+        }
+
+        return $this->post(route('team.change', [$plan, $action]), array_replace($defaults, $fields));
     }
 }

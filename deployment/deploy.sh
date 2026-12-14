@@ -5,6 +5,7 @@ site=scp.indonesiamitramedia.com
 github_repo=immdevelopers/simple-content-planner
 app=/www/wwwroot/$site
 state=/var/lib/scp-cd
+scheduler_state=$state/scheduler
 repo=$state/source.git
 upstream=/etc/scp-cd/upstream.conf
 nginx=/www/server/nginx/sbin/nginx
@@ -39,6 +40,18 @@ esac
 active_release=$(docker inspect --type container \
     --format '{{.State.Running}} {{index .Config.Labels "org.opencontainers.image.revision"}}' \
     "scp-production-$active_port" 2>/dev/null || true)
+old_container="scp-production-$active_port"
+old_scheduler=$(docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$old_container" |
+    sed -n 's/^SCP_SCHEDULER_SLOT=//p')
+if [[ -f "$scheduler_state/active" ]]; then
+    owner=$(cat "$scheduler_state/active")
+else
+    owner=''
+fi
+if [[ "$owner" != "$old_scheduler" ]]; then
+    printf 'Proxy and release ownership disagree. Recover the compatible active slot before deploying.\n' >&2
+    exit 1
+fi
 reported=$state/reported-success
 if [[ "$active_release" == "true $revision" && -f "$reported" && $(cat "$reported") == "$deployment_id" ]]; then
     exit 0
@@ -95,6 +108,14 @@ candidate="scp-production-$next_port"
 context=$(mktemp -d "$state/build.XXXXXXXX")
 candidate_started=false
 switch_pending=false
+legacy_quiesced=false
+legacy_retiring=false
+scheduler_slot="$next_port:$revision"
+release_scripts=$context/deployment
+install -d -m 0775 -o 1001 -g 1001 "$scheduler_state"
+touch "$scheduler_state/lock"
+chmod 0664 "$scheduler_state/lock"
+chown 1001:1001 "$scheduler_state/lock"
 
 set_upstream() {
     local port=$1
@@ -114,7 +135,10 @@ cleanup() {
         printf '%s\n' "$deployment_id" > "$failure"
         printf 'Deployment failed for %s\n' "$revision" >&2
         if "$switch_pending"; then
-            if set_upstream "$active_port" && reload_nginx; then
+            if ! can_restore_previous_upstream "$old_scheduler"; then
+                printf 'Release ownership changed. Keep the candidate and recover forward.\n' >&2
+                candidate_started=false
+            elif restore_previous_slot && set_upstream "$active_port" && reload_nginx; then
                 printf 'Restored upstream on port %s\n' "$active_port" >&2
             else
                 printf 'Could not restore upstream. Leaving both containers available.\n' >&2
@@ -124,10 +148,26 @@ cleanup() {
         if "$candidate_started"; then
             docker rm -f "$candidate" >/dev/null || true
         fi
-        docker image rm "$image" >/dev/null 2>&1 || true
+        if ! "$switch_pending" || can_restore_previous_upstream "$old_scheduler"; then
+            docker image rm "$image" >/dev/null 2>&1 || true
+        fi
         report_status failure 'Deployment failed. Check scp-cd.service on the production server.' || true
     fi
     rm -rf -- "$context"
+}
+
+restore_previous_slot() {
+    if "$legacy_retiring"; then
+        # Retirement can fail midway. Ensure the old coordinator is running again.
+        docker update --restart unless-stopped "$old_container" >/dev/null || return 1
+        if [[ $(docker inspect --format '{{.State.Running}}' "$old_container") == true ]]; then
+            resume_legacy_scheduler "$old_container" || return 1
+        else
+            docker start "$old_container" >/dev/null || return 1
+        fi
+    elif "$legacy_quiesced"; then
+        resume_legacy_scheduler "$old_container" || return 1
+    fi
 }
 trap cleanup EXIT
 trap 'exit 143' TERM
@@ -172,6 +212,11 @@ fi
 report_status in_progress 'CI passed. Building and checking the production container.' || true
 printf 'Building %s from verified GitHub deployment %s (CI run %s)\n' "$revision" "$deployment_id" "$quality_run_id"
 git --git-dir="$repo" archive "$revision" | tar -x -C "$context"
+source "$release_scripts/release-switch.sh"
+if ! can_restore_previous_upstream "$old_scheduler"; then
+    printf 'Proxy and release ownership disagree. Recover the compatible active slot before deploying.\n' >&2
+    exit 1
+fi
 docker build --target production --label "org.opencontainers.image.revision=$revision" \
     --tag "$image" "$context"
 
@@ -182,12 +227,15 @@ if retired_image=$(docker inspect --type container --format '{{.Config.Image}}' 
     fi
 fi
 
-docker run -d --name "$candidate" --restart unless-stopped \
+docker run -d --name "$candidate" --restart unless-stopped --stop-timeout 70 \
     --publish "127.0.0.1:$next_port:8080" \
     --cap-drop ALL --security-opt no-new-privileges --log-driver local \
     --env "SCP_RELEASE=$revision" \
+    --env "SCP_SCHEDULER_SLOT=$scheduler_slot" \
+    --env "SCP_SCHEDULER_STATE=/run/scp-scheduler" \
     --mount "type=bind,src=$app/.env,dst=/app/.env,readonly" \
     --mount "type=bind,src=$app/storage/app,dst=/app/storage/app" \
+    --mount "type=bind,src=$scheduler_state,dst=/run/scp-scheduler" \
     "$image" >/dev/null
 candidate_started=true
 
@@ -206,6 +254,17 @@ reload_nginx
 origin_args=(--resolve "$site:443:127.0.0.1")
 await_release "https://$site" "${origin_args[@]}"
 check_login "https://$site" "${origin_args[@]}"
+if [[ -z "$old_scheduler" && "$active_release" == true\ * ]]; then
+    legacy_quiesced=true
+    quiesce_legacy_scheduler "$old_container"
+    legacy_retiring=true
+    retire_legacy_slot "$old_container"
+fi
+activate_release_slot "$old_scheduler" "$scheduler_slot"
+curl -fsS --max-time 10 -o /dev/null "${origin_args[@]}" "https://$site/"
+if "$legacy_retiring"; then
+    docker rm "$old_container" >/dev/null
+fi
 switch_pending=false
 
 rm -f -- "$failure"

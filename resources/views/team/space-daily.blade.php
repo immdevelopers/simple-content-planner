@@ -2,7 +2,7 @@
     $activeUrl = route('brands.index', array_replace($spaceParams, ['tasks' => 'active'])).'#team-inbox-title';
     $date = $teamDaily['date'];
     $formats = ['reels' => 'i-reels', 'carousel' => 'i-carousel', 'single' => 'i-single-post', 'story' => 'i-story'];
-    $deadlineCounts = $teamDaily['upcoming']->countBy(fn ($entry) => $entry['time']->toDateString());
+    $deadlineCounts = $teamDaily['deadline_counts'];
     $groups = [
         'today' => ['Tugas hari ini', $teamDaily['today'], 2],
         'upcoming' => ['Reminder tenggat', $teamDaily['upcoming'], 3],
@@ -29,7 +29,7 @@
                 @if ($isToday && $teamDaily['late_count'])
                     <span class="team-daily-badge" data-late>{{ $teamDaily['late_count'] }} terlambat</span>
                 @elseif ($entries->isNotEmpty())
-                    <span class="team-daily-badge">{{ $entries->count() }} tugas</span>
+                    <span class="team-daily-badge">{{ $isToday ? $teamDaily['today_pages']->total() : $teamDaily['upcoming_count'] }} tugas</span>
                 @endif
             </header>
 
@@ -81,7 +81,10 @@
                 @endif
             @endif
             @if ($isToday)
+                {{ $teamDaily['today_pages']->links() }}
                 <a class="team-text-link team-daily-all" href="{{ $activeUrl }}">Semua tugas aktif <svg aria-hidden="true"><use href="#i-chevron-right"/></svg></a>
+            @elseif ($teamDaily['upcoming_count'] > $entries->count())
+                <a class="team-text-link team-daily-all" href="{{ $activeUrl }}">Lihat seluruh tugas aktif</a>
             @endif
         </section>
     @endforeach

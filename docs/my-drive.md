@@ -33,7 +33,7 @@ Uploader is an additional account role available in Pengaturan. It does not gran
 
 The month selector includes months with planner content; the content list is fetched for the selected brand and month without the old 300-record limit. Switching brand changes the destination Drive folder and clears the previous content selection. Caption text stays in the form. Loading/error states disable saving until a valid selection is available, with a retry control for failed requests.
 
-Planner edits synchronize title, format, date/time and platforms into linked packages. Caption and original files remain in Drive. A format change returns the package to Draft for Cam-Edit to review its assets. Deleting a planner leaves the package, files and last synchronized metadata intact. Legacy packages without a planner link are preserved and can be linked through Edit Paket; existing links are backfilled by the synchronization migration. Existing packages stay in their brand when edited, and optional custom-folder selection remains available.
+Planner edits synchronize title, format, date/time and platforms into linked packages. Caption and original files remain in Drive. A format change returns the package to Draft for Cam-Edit to review its assets. Archiving a planner retains its package link, files, caption and publication history. Legacy packages without a planner link are preserved and can be linked through Edit Paket where the legacy workflow permits it. In team mode the handoff requires the exact material revision viewed by the sender. See [stabilization and recovery](stabilization.md).
 
 Packages start as **Draft**. Cam-Edit marks them **Siap publish** after checking the material. Ready packages require at least one main file and a caption (except Other). Video requires a video asset plus thumbnail; carousel requires at least two images; Single requires main images. Story accepts images, videos, or both, with at least one main asset. Every referenced file must exist. Ready packages are locked against changes until Cam-Edit / Admin returns them to Draft. This is a file handoff; no automatic posting to social platforms occurs.
 
@@ -51,7 +51,7 @@ Images (JPEG, PNG, WebP, GIF, AVIF), video (MP4, WebM, MOV, M4V), common audio, 
 
 Single-file downloads keep the original filename. ZIP downloads contain original assets in numbered `konten/`, `thumbnail/`, `pendukung/` directories, plus `caption.txt` and an automatically generated `urutan-file.txt` with ordered file labels and slide notes. Archive names are sanitized and unique. ZIP creation uses disk, not a full archive in PHP memory. Allow free disk space at least equal to the package size plus 100 MB. Exports are deleted after successful send; stale exports older than 24 hours are removed before the next archive generation.
 
-File removal uses the durable `media_deletions` queue with a storage-disk field: queue inside the metadata transaction, delete after commit, retry failures with `php artisan media:cleanup`. Brand deletion includes its nested Drive files and packages. Failed uploads roll back metadata and clean newly written UUID files without deleting existing package files.
+File removal uses the durable `media_deletions` queue inside the metadata transaction. The scheduled `php artisan media:cleanup` processes removals after commit with backoff and reports exhausted retries. Protected planner files remain linked on archive. Failed uploads roll back metadata and clean the new UUID objects created by that attempt.
 
 ## Verification
 

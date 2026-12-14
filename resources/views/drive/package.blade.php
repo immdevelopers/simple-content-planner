@@ -4,8 +4,10 @@
     $cover = $drivePackage->files->firstWhere('kind', 'thumbnail');
     $canDownload = auth()->user()->can('download', $drivePackage);
     $readerWorkflow = \App\Models\TeamWorkflow::enabled() ? $drivePackage->teamWorkflow : null;
-    $readerStage = $readerWorkflow ? \App\Models\TeamWorkflow::LABELS[$readerWorkflow->stage] : null;
-    $canConfirm = $readerWorkflow?->stage === 'ready' && $readerWorkflow->isAssigned(auth()->user(), 'uploader_id');
+    $archived = $drivePackage->contentPlan?->trashed();
+    $readerStage = $archived ? 'Diarsipkan' : ($readerWorkflow ? \App\Models\TeamWorkflow::LABELS[$readerWorkflow->stage] : null);
+    $canConfirm = !$archived && $readerWorkflow?->stage === 'ready'
+        && $readerWorkflow->isAssigned(auth()->user(), 'uploader_id');
 @endphp
 @if ($team)
 <header class="team-mast team-drive-mast">
@@ -14,7 +16,7 @@
         <h1 id="drive-title">{{ $drivePackage->title }}</h1>
     </div>
     <div class="team-mast-controls team-reader-actions">
-        @can('manage-drive')<a class="btn" href="{{ $drivePackage->preparationUrl() }}">Buka Upload Konten</a>@endcan
+        @can('update', $drivePackage)<a class="btn" href="{{ $drivePackage->preparationUrl() }}">Buka Upload Konten</a>@endcan
         @if ($canDownload && $viewerFiles->isNotEmpty())<a class="btn {{ $canConfirm ? '' : 'primary' }}" href="{{ route('drive.packages.bundle', $drivePackage) }}"><svg aria-hidden="true"><use href="#i-download"/></svg> Unduh paket ZIP</a>@endif
         @if ($canConfirm)<a class="btn primary" href="#konfirmasi-tayang" data-drive-jump>Konfirmasi tayang <svg aria-hidden="true"><use href="#i-chevron-right"/></svg></a>@endif
     </div>
@@ -67,7 +69,7 @@
                 <a class="team-text-link studio-schedule-link" href="{{ route('brands.index', ['tab' => 'calendar', 'period' => $drivePackage->posting_date->format('Y-m'), 'date' => $drivePackage->posting_date->toDateString(), 'brands' => $drivePackage->brand_id]) }}">Lihat di kalender <svg aria-hidden="true"><use href="#i-chevron-right"/></svg></a>
             @endif
             @if ($drivePackage->status !== 'ready')<p class="drive-reader-status-note">Masih disiapkan Cam-Edit. Unduhan Uploader tersedia setelah ditandai siap publish.</p>
-            @elseif ($team && $readerWorkflow?->stage === 'ready' && !$canConfirm)<p class="drive-reader-status-note">{{ $readerWorkflow->uploader ? 'Konfirmasi tayang oleh '.$readerWorkflow->uploader->name.'.' : 'Belum ada Uploader yang ditugaskan.' }}</p>@endif
+            @elseif (!$archived && $team && $readerWorkflow?->stage === 'ready' && !$canConfirm)<p class="drive-reader-status-note">{{ $readerWorkflow->uploader ? 'Konfirmasi tayang oleh '.$readerWorkflow->uploader->name.'.' : 'Belum ada Uploader yang ditugaskan.' }}</p>@endif
         </section>
         <section class="drive-surface drive-caption drive-reader-caption">
             <div class="drive-section-title"><h3 class="studio-icon-heading"><svg aria-hidden="true"><use href="#i-note"/></svg>Caption</h3><button class="btn" type="button" data-drive-copy="drive-caption-text"><span class="icon"><svg><use href="#i-copy"/></svg></span>Salin caption</button></div>
@@ -77,7 +79,11 @@
         @if (!$team) @include('drive.package-info') @endif
     </aside>
     @if ($team)
-        @if ($readerWorkflow) @include('team.publish', ['work'=>$readerWorkflow]) @endif
+        @if ($archived)
+            <p class="drive-reader-status-note">Jadwal diarsipkan. Materi tersimpan sebagai riwayat.</p>
+        @elseif ($readerWorkflow)
+            @include('team.publish', ['work'=>$readerWorkflow])
+        @endif
         @include('drive.package-info')
     @endif
 </div>

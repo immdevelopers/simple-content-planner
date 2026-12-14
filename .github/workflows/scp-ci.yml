@@ -39,6 +39,13 @@ jobs:
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
+          target: browser-tests
+          outputs: type=cacheonly
+          cache-from: type=gha,scope=scp-browser
+          cache-to: type=gha,scope=scp-browser,mode=max,ignore-error=true
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
           target: production
           load: true
           tags: scp-ci:production
@@ -46,3 +53,5 @@ jobs:
           cache-to: type=gha,scope=scp-production,mode=max,ignore-error=true
       - name: Verify production web server and automatic deadline reminder
         run: bash tests/smoke/production.sh scp-ci:production
+      - name: Verify scheduler slot promotion and rollback
+        run: docker run --rm -i --network none --entrypoint bash scp-ci:production -s < tests/smoke/scheduler-slots.sh

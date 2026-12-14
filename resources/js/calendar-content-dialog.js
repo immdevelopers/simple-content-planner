@@ -1,3 +1,5 @@
+import { timedAbort } from './request-timeout.js';
+
 document.addEventListener('DOMContentLoaded', () => {
     const dialog = document.querySelector('[data-calendar-content-dialog]');
     if (!dialog) return;
@@ -29,7 +31,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
     async function load(url) {
         controller?.abort();
-        controller = new AbortController();
+        const timeout = timedAbort(10000);
+        controller = timeout.controller;
         const currentRequest = ++requestId;
         body.setAttribute('aria-busy', 'true');
         body.scrollTop = 0;
@@ -43,16 +46,20 @@ document.addEventListener('DOMContentLoaded', () => {
             if (currentRequest !== requestId || !dialog.open) return;
             body.innerHTML = html;
         } catch (error) {
-            if (error.name === 'AbortError' || currentRequest !== requestId || !dialog.open) return;
-            showState(error.message || 'Detail konten belum bisa dimuat. Silakan coba lagi.', true);
+            if (currentRequest !== requestId || !dialog.open) return;
+            const message = error.name === 'AbortError' ? 'Detail konten melewati batas waktu. Silakan coba lagi.'
+                : error instanceof TypeError ? 'Koneksi terputus. Coba muat ulang detail konten.'
+                : error.message || 'Detail konten belum bisa dimuat. Silakan coba lagi.';
+            showState(message, true);
         } finally {
+            timeout.clear();
             if (currentRequest === requestId) body.setAttribute('aria-busy', 'false');
         }
     }
 
     document.addEventListener('click', (event) => {
         const link = event.target.closest('[data-content-popup]');
-        if (!link || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        if (!link || typeof dialog.showModal !== 'function' || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
         event.preventDefault();
         opener = link;
         activeUrl = link.dataset.detailUrl;

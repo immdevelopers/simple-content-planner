@@ -21,6 +21,10 @@ class DrivePackagePolicy
 
     public function update(User $user, DrivePackage $package): bool
     {
+        if ($package->contentPlan?->trashed()) {
+            return false;
+        }
+
         return TeamWorkflow::enabled() ? ($user->isSuperAdmin() || $this->canPrepare($user, $package)) : $user->canManageDrive();
     }
 

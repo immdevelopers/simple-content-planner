@@ -31,7 +31,7 @@ class ContentImage extends Model
 
     public function contentPlan(): BelongsTo
     {
-        return $this->belongsTo(ContentPlan::class);
+        return $this->belongsTo(ContentPlan::class)->withTrashed();
     }
 
     public function displayUrl(): string

@@ -41,6 +41,13 @@ FROM assets AS frontend-tests
 COPY tests/js ./tests/js
 RUN --network=none npm run test:ui
 
+FROM tests AS browser-tests
+COPY --from=assets /usr/local/bin/node /usr/local/bin/node
+COPY --from=assets /app/node_modules ./node_modules
+COPY --from=assets /app/public/build ./public/build
+RUN node node_modules/playwright/cli.js install --with-deps chromium
+RUN --network=none node --test tests/browser/planner.test.mjs
+
 FROM php AS production
 COPY app ./app
 COPY bootstrap ./bootstrap
@@ -54,6 +61,7 @@ COPY --from=vendor /app/vendor ./vendor
 COPY --from=assets /app/public/build ./public/build
 COPY docker/Caddyfile /etc/frankenphp/Caddyfile
 COPY --chmod=755 docker/start-production.sh /usr/local/bin/start-production
+COPY --chmod=755 docker/run-scheduler.sh /usr/local/bin/run-scp-scheduler
 
 RUN mkdir -p storage/app/private storage/app/public storage/framework/cache/data \
         storage/framework/sessions storage/framework/views storage/logs \

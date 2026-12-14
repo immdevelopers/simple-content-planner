@@ -27,6 +27,16 @@ try {
         throw new RuntimeException('Smoke database migration failed.');
     }
 
+    try {
+        Artisan::call('db:seed', ['--force' => true, '--no-interaction' => true]);
+        throw new RuntimeException('Seeder unexpectedly accepted missing production administrator credentials.');
+    } catch (RuntimeException $error) {
+        if (! str_contains($error->getMessage(), 'Konfigurasikan email dan password Super Admin')
+            || DB::table('users')->exists() || DB::table('brands')->exists()) {
+            throw $error;
+        }
+    }
+
     DB::transaction(function (): void {
         $writer = App\Models\User::create([
             'name' => 'Smoke Copywriter', 'email' => 'smoke@example.test',

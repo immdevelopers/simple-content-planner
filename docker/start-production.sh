@@ -4,7 +4,7 @@ set -u
 frankenphp run --config /etc/frankenphp/Caddyfile --adapter caddyfile &
 web_pid=$!
 
-php artisan schedule:work --no-interaction &
+/usr/local/bin/run-scp-scheduler &
 scheduler_pid=$!
 
 stop_services() {

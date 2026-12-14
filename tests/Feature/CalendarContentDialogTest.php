@@ -66,7 +66,7 @@ class CalendarContentDialogTest extends TestCase
         $user = User::factory()->create();
         $brand = Brand::factory()->for($user)->create();
         $plan = ContentPlan::factory()->for($brand)->create(['posting_date' => '2026-11-22']);
-        $response = $this->actingAs($user)->get(route('brands.index', ['period' => '2026-11']))->assertOk()
+        $response = $this->actingAs($user)->get(route('brands.index', ['tab' => 'calendar', 'period' => '2026-11']))->assertOk()
             ->assertSee('data-calendar-content-dialog', false)->assertSee('data-content-popup', false)
             ->assertSee('data-detail-url="'.route('contents.detail', $plan).'"', false)
             ->assertSee('href="'.route('contents.preview', $plan).'"', false);

@@ -161,7 +161,7 @@
         <tr>
             <td><div class="summary-card"><div class="summary-label">Tanggal tayang</div><div class="summary-value">{{ $contentPlan->posting_date->locale('id')->translatedFormat('d F Y') }}</div></div></td>
             <td><div class="summary-card"><div class="summary-label">Waktu</div><div class="summary-value">{{ $contentPlan->posting_time ? substr((string) $contentPlan->posting_time, 0, 5) : 'Belum ditentukan' }}</div></div></td>
-            <td><div class="summary-card"><div class="summary-label">Media</div><div class="summary-value">{{ $pdfImages->count() }} gambar</div></div></td>
+            <td><div class="summary-card"><div class="summary-label">Media</div><div class="summary-value">{{ $pdfImages->whereNotNull('src')->count() }} dari {{ $pdfImages->count() }} gambar</div></div></td>
         </tr>
     </table>
 
@@ -188,8 +188,9 @@
                         @foreach ($row as $image)
                             <td>
                                 <div class="image-card">
-                                    <img src="{{ $image['src'] }}" alt="{{ $image['name'] }}">
-                                    <div class="image-name">{{ $image['name'] }}</div>
+                                    @if ($image['src']) <img src="{{ $image['src'] }}" alt="{{ basename($image['name']) }}">
+                                    @else <div class="empty">Gambar tidak dapat dimuat.</div> @endif
+                                    <div class="image-name">{{ basename(str_replace('\\', '/', $image['name'])) }}</div>
                                 </div>
                             </td>
                         @endforeach
@@ -199,6 +200,9 @@
                     </tr>
                 @endforeach
             </table>
+            @if ($pdfImages->contains(fn ($image) => !$image['src']))
+                <p><a href="{{ route('contents.pdf.preview', $contentPlan) }}">Coba ekspor PDF lagi</a></p>
+            @endif
         @else
             <div class="content-box empty">Belum ada gambar yang dilampirkan.</div>
         @endif

@@ -20,7 +20,20 @@ test('only a JSON creation acknowledgement confirms upload and sends the capture
     assert.equal(xhr.method, 'POST');
     assert.equal(xhr.timeout, 600000);
     assert.equal(xhr.headers.Accept, 'application/json');
-    assert.deepEqual(entries, [['_token', 'test-only'], ['kind', 'asset'], ['files[]', file, file.name]]);
+    assert.deepEqual(entries.filter(([name]) => name !== 'upload_token'), [['_token', 'test-only'], ['kind', 'asset'], ['files[]', file, file.name]]);
+    assert.match(entries.find(([name]) => name === 'upload_token')[1], /^[a-f0-9-]{36}$/);
+});
+
+test('a lost small upload acknowledgement reuses the token but another confirmed action gets a new one', async () => {
+    const failed = transport({event: 'error'});
+    await assert.rejects(failed.promise, DriveUploadError);
+    const retry = transport();
+    await retry.promise;
+    const next = transport();
+    await next.promise;
+    const token = ({entries}) => entries.find(([name]) => name === 'upload_token')[1];
+    assert.equal(token(retry), token(failed));
+    assert.notEqual(token(next), token(retry));
 });
 
 test('login HTML, a login JSON message with HTTP 200, and broken JSON never report success', async () => {

@@ -10,12 +10,16 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Str;
 
 class ContentPlan extends Model
 {
     /** @use HasFactory<ContentPlanFactory> */
     use HasFactory;
+
+    use SoftDeletes;
 
     public const TYPES = ['carousel', 'reels', 'single', 'story'];
 
@@ -29,11 +33,11 @@ class ContentPlan extends Model
             if ($plan->wasChanged('type')) {
                 $metadata += ['status' => 'draft', 'ready_by' => null, 'ready_at' => null];
             }
-            $packages = $plan->drivePackages();
+            $packages = $plan->drivePackages()->where('brand_id', $plan->brand_id);
             if (TeamWorkflow::enabled()) {
                 $packages->whereKey($plan->teamWorkflow()->value('package_id'));
             }
-            foreach ($packages->get() as $package) {
+            foreach ($packages->lockForUpdate()->get() as $package) {
                 $package->update($metadata);
             }
         });
@@ -44,7 +48,7 @@ class ContentPlan extends Model
         return $this->hasMany(DrivePackage::class);
     }
 
-    public function teamWorkflow(): \Illuminate\Database\Eloquent\Relations\HasOne
+    public function teamWorkflow(): HasOne
     {
         return $this->hasOne(TeamWorkflow::class);
     }
@@ -57,6 +61,14 @@ class ContentPlan extends Model
     public function teamUrl(): string
     {
         return route('team.show', $this);
+    }
+
+    public function requiresArchive(): bool
+    {
+        $work = $this->teamWorkflow;
+
+        return $this->trashed() || $this->drivePackages()->exists()
+            || ($work && ($work->stage !== 'brief' || $work->version > 1));
     }
 
     protected $fillable = [
@@ -97,8 +109,8 @@ class ContentPlan extends Model
         $start = sprintf('%04d-%02d-01', $year, $month);
         $end = date('Y-m-d', strtotime($start.' +1 month'));
 
-        return $query->whereDate('posting_date', '>=', $start)
-            ->whereDate('posting_date', '<', $end);
+        return $query->where('posting_date', '>=', $start)
+            ->where('posting_date', '<', $end);
     }
 
     public function scopeOfType(Builder $query, ?string $type): Builder

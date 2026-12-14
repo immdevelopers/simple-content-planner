@@ -88,8 +88,10 @@ class DrivePlannerSyncTest extends TestCase
         $this->assertSame('video', $package->fresh()->type);
         $this->assertSame('draft', $package->fresh()->status);
         $this->assertNull($package->fresh()->ready_at);
-        $plan->delete();
-        $this->assertNull($package->fresh()->content_plan_id);
+        $this->actingAs(User::factory()->create(['role' => 'super_admin']))
+            ->delete(route('contents.destroy', $plan))->assertRedirect(route('contents.archive', $plan->brand));
+        $this->assertSoftDeleted($plan);
+        $this->assertSame($plan->id, $package->fresh()->content_plan_id);
         $this->assertSame('Judul direvisi di planner', $package->fresh()->title);
         Storage::disk('drive')->assertExists($file->path);
     }

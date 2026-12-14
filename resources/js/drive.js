@@ -240,25 +240,42 @@ document.addEventListener('DOMContentLoaded', () => {
     const captionForm = document.querySelector('[data-drive-caption-form]');
     const caption = captionForm?.elements.caption;
     const captionKey = captionForm ? 'imm-drive-caption:' + captionForm.dataset.driveCaptionForm : null;
-    const captionDirty = () => caption && caption.value !== caption.defaultValue;
-    if (caption && captionKey) {
+    const handoff = document.querySelector('form[action$="/handoff"]');
+    const handoffButton = handoff?.querySelector('button[type=submit]');
+    const handoffBlocked = handoffButton?.disabled;
+    let materialChanged = false;
+    const uploading = () => Boolean(document.querySelector('[data-drive-upload][aria-busy=true]'));
+    const normalizeCaption = (value) => value.replace(/\r\n?/g, '\n');
+    const savedCaption = captionForm ? normalizeCaption(captionForm.dataset.savedCaption) : '';
+    const captionDirty = () => Boolean(caption && normalizeCaption(caption.value) !== savedCaption);
+    const preserveCaption = () => {
+        if (!captionKey) return;
+        try {
+            if (captionDirty()) sessionStorage.setItem(captionKey, caption.value);
+            else sessionStorage.removeItem(captionKey);
+        } catch { /* Caption editing still works without browser storage. */ }
+    };
+    const updateCaptionState = () => {
+        const dirty = captionDirty();
         const reminder = document.querySelector('[data-drive-caption-reminder]');
-        const unsaved = captionForm.querySelector('[data-drive-caption-unsaved]');
-        const handoff = document.querySelector('form[action$="/handoff"]');
-        const updateCaptionState = () => {
-            if (reminder) reminder.hidden = !captionDirty();
-            if (unsaved) unsaved.hidden = !captionDirty();
-            const action = handoff?.querySelector('button[type=submit]');
-            if (action && !document.querySelector('[data-drive-upload][aria-busy=true]')) action.disabled = Boolean(captionDirty());
-        };
+        const unsaved = captionForm?.querySelector('[data-drive-caption-unsaved]');
+        if (reminder) reminder.hidden = !dirty;
+        if (unsaved) unsaved.hidden = !dirty;
+        if (handoffButton) handoffButton.disabled = handoffBlocked || dirty || uploading() || materialChanged;
+    };
+    handoff?.addEventListener('submit', (event) => {
+        if (captionDirty() || uploading() || handoffBlocked || materialChanged) {
+            event.preventDefault();
+            updateCaptionState();
+        }
+    });
+    if (caption && captionKey) {
         try {
             const draft = sessionStorage.getItem(captionKey);
-            if (draft !== null) {
-                sessionStorage.removeItem(captionKey);
-                caption.value = draft;
-            }
+            if (draft !== null && !captionForm.hasAttribute('data-returned-caption')) caption.value = draft;
         } catch { /* Forms still work when browser storage is unavailable. */ }
-        caption.addEventListener('input', updateCaptionState);
+        caption.addEventListener('input', () => { preserveCaption(); updateCaptionState(); });
+        preserveCaption();
         updateCaptionState();
     }
 
@@ -268,11 +285,6 @@ document.addEventListener('DOMContentLoaded', () => {
             if (target?.tagName === 'DETAILS') target.open = true;
         });
     });
-
-    const preserveCaption = () => {
-        if (!captionKey || !captionDirty()) return;
-        try { sessionStorage.setItem(captionKey, caption.value); } catch { /* Upload retry does not depend on browser storage. */ }
-    };
 
     const pending = document.querySelector('[data-drive-pending]');
     const pendingForm = pending?.closest('.drive-upload-area').querySelector('[data-drive-upload]');
@@ -358,11 +370,13 @@ document.addEventListener('DOMContentLoaded', () => {
                                 if (status.textContent !== progressLabel) status.textContent = progressLabel;
                                 progress.value = Math.min(99, ((sent + file.size * fraction) / Math.max(1, total)) * 100);
                             }});
+                        materialChanged = true;
                     } finally { sent += file.size; }
                 });
             } finally {
                 form.removeAttribute('aria-busy');
                 locked.forEach(({control, disabled}) => { control.disabled = disabled; });
+                updateCaptionState();
                 renderPendingUploads();
             }
             if (!failed.length) { uploadRetries.delete(form); progress.value = 100; status.textContent = 'Semua file tersimpan. Memuat paket…'; preserveCaption(); window.location.reload(); return; }

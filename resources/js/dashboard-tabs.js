@@ -5,9 +5,6 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!root) return;
 
     const tabs = [...root.querySelectorAll('[data-dashboard-tab]')];
-    const panels = [...root.querySelectorAll('[data-dashboard-panel]')];
-    const scrollPositions = new Map();
-    const tabUrls = new Map();
     const tablist = root.querySelector('[role="tablist"]');
     const brandDirectory = root.querySelector('[data-brand-directory]');
     const brandSearch = brandDirectory?.querySelector('[data-brand-search]');
@@ -33,56 +30,23 @@ document.addEventListener('DOMContentLoaded', () => {
         filterBrands();
     }
 
-    function showPanel(name, focus = false) {
-        const activeName = root.dataset.dashboardActiveTab;
-        if (name === activeName) return;
-        scrollPositions.set(activeName, studioScroller(root).scrollTop);
-        root.dataset.dashboardActiveTab = name;
-        tabs.forEach((tab) => {
-            const active = tab.dataset.dashboardTab === name;
-            tab.setAttribute('aria-selected', String(active));
-            tab.tabIndex = active ? 0 : -1;
-            if (active && focus) tab.focus({ preventScroll: true });
-        });
-        panels.forEach((panel) => { panel.hidden = panel.dataset.dashboardPanel !== name; });
-        studioScroller(root).scrollTo({ top: scrollPositions.get(name) ?? 0, behavior: 'instant' });
-        root.dispatchEvent(new Event('studio:panelchange'));
-    }
-
-    function selectTab(name, focus = false) {
-        const target = tabs.find((tab) => tab.dataset.dashboardTab === name);
-        if (!target) return;
-        if (target.hasAttribute('data-dashboard-reload') || ['drive', 'upload', 'space'].includes(name)) {
-            if (root.dataset.dashboardActiveTab !== name) window.location.assign(target.href);
-            return;
-        }
-        if (root.dataset.dashboardActiveTab === name) return;
-        tabUrls.set(root.dataset.dashboardActiveTab, window.location.href);
-        const url = new URL(tabUrls.get(name) || target.href);
-        url.hash = '';
-        // Scroll positions belong to the visible planner panel, including its inner scroller.
-        window.history.scrollRestoration = 'manual';
-        window.history.pushState(null, '', url);
-        showPanel(name, focus);
-    }
-
     root.addEventListener('click', (event) => {
         const tab = event.target.closest('[data-dashboard-tab]');
-        if (tab && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+        if (tab?.dataset.dashboardTab === root.dataset.dashboardActiveTab
+            && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
             event.preventDefault();
-            selectTab(tab.dataset.dashboardTab);
-        }
-        const opener = event.target.closest('[data-dashboard-open]');
-        if (opener) {
-            event.preventDefault();
-            selectTab(opener.dataset.dashboardOpen, true);
+        } else if (tab && !event.defaultPrevented && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+            if (pendingTop !== undefined) rememberScroll(pendingTop);
+            clearTimeout(scrollTimer);
+            pendingTop = undefined;
+            restoringScroll = true;
         }
     });
     tablist.addEventListener('keydown', (event) => {
         if (!event.target.matches('[data-dashboard-tab]') || event.altKey || event.ctrlKey || event.metaKey) return;
         if (event.key === ' ') {
             event.preventDefault();
-            selectTab(event.target.dataset.dashboardTab);
+            event.target.click();
             return;
         }
         const index = tabs.indexOf(event.target);
@@ -98,11 +62,47 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
-    window.addEventListener('popstate', () => {
-        const name = new URL(window.location.href).searchParams.get('tab') || 'overview';
-        if (tabs.some((tab) => tab.dataset.dashboardTab === name)) {
-            tabUrls.set(name, window.location.href);
-            showPanel(name);
+    const scrollKey = () => 'scp:scroll:' + location.pathname + location.search;
+    function rememberScroll(top) {
+        if (history.state?.plannerScroll !== top) {
+            history.replaceState({ ...history.state, plannerScroll: top }, '');
+        }
+        try {
+            sessionStorage.setItem(scrollKey(), String(top));
+        } catch { /* Scroll restoration can still use the history entry. */ }
+    }
+
+    history.scrollRestoration = 'manual';
+    let scrollTimer;
+    let pendingTop;
+    let restoringScroll = false;
+    document.addEventListener('scroll', () => {
+        if (restoringScroll) return;
+        pendingTop = studioScroller(root).scrollTop;
+        clearTimeout(scrollTimer);
+        scrollTimer = setTimeout(() => {
+            rememberScroll(pendingTop);
+            pendingTop = undefined;
+        }, 150);
+    }, {capture: true, passive: true});
+    window.addEventListener('pagehide', () => {
+        clearTimeout(scrollTimer);
+        if (pendingTop !== undefined) rememberScroll(pendingTop);
+    });
+    window.addEventListener('pageshow', (event) => {
+        let top = history.state?.plannerScroll;
+        if (event.persisted || performance.getEntriesByType('navigation')[0]?.type === 'back_forward') {
+            try {
+                const stored = sessionStorage.getItem(scrollKey());
+                if (stored !== null) top = Number(stored);
+            } catch { /* Keep the history entry when storage is unavailable. */ }
+        }
+        restoringScroll = typeof top === 'number' && !location.hash;
+        if (restoringScroll) {
+            requestAnimationFrame(() => {
+                studioScroller(root).scrollTo({ top, behavior: 'instant' });
+                requestAnimationFrame(() => { restoringScroll = false; });
+            });
         }
     });
 });

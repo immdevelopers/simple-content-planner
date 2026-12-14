@@ -60,7 +60,7 @@ IMM Content Planner adalah aplikasi internal berbasis Laravel untuk mengelola wo
 
 - PHP `8.4.1` atau lebih baru untuk lockfile saat ini.
 - Composer `2`.
-- Node.js `20` atau lebih baru.
+- Node.js `22.12+` dalam seri 22, seperti pada build CI.
 - npm.
 - Ekstensi PHP yang diperlukan Laravel.
 - Ekstensi PHP GD dengan dukungan JPEG, PNG, dan WebP.
@@ -169,7 +169,7 @@ Email    : admin@imm.local
 Password : password
 ```
 
-Jangan gunakan kredensial fallback tersebut pada production. Registration sengaja dinonaktifkan. Setelah login sebagai Super Admin, buat akun anggota melalui tab Pengaturan.
+Seeder produksi memerlukan konfigurasi Super Admin yang sah jika belum ada admin aktif dan melewati data contoh. Registration sengaja dinonaktifkan. Setelah login sebagai Super Admin, buat akun anggota melalui tab Pengaturan.
 
 ## Konfigurasi Cloudflare R2
 
@@ -316,7 +316,7 @@ User
         └── ContentImage
 ```
 
-Penghapusan brand menghapus jadwal, katalog tipe, metadata gambar, dan objek media terkait.
+Jadwal berproses atau terkait paket masuk arsip yang bisa dipulihkan. Brand yang memiliki jadwal terlindungi dipertahankan. Lihat [panduan stabilisasi dan pemulihan](docs/stabilization.md).
 
 ## Struktur Direktori Penting
 

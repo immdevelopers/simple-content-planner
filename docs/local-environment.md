@@ -6,7 +6,7 @@ Aplikasi memakai alur Ringkasan → Brand → workspace / editor konten, dengan 
 
 ### Alur kerja tim
 
-Di lingkungan uji, jalankan migrasi lalu set `TEAM_WORKFLOW_ENABLED=true`. Image Docker produksi mengaktifkan mode tim melalui variabel container. Konfigurasi tersebut menampilkan My Space serta memberlakukan akses per peran dan penugasan. Simpan cadangan database dan storage bersama, verifikasi akses media privat, dan kelola akun personel melalui Pengaturan. Image produksi menjalankan Laravel scheduler bersama server web. Pengingat diperiksa setiap menit, dengan kunci database bersama saat beberapa container produksi berjalan. Pada instalasi di luar Docker, jalankan Laravel scheduler setiap menit. Lonceng memperbarui notifikasi akun tiap empat detik saat halaman aktif, dan membuka notifikasi akan menandainya dibaca. Perintah Artisan `team:remind` dapat dipakai untuk memeriksa pengingat.
+Di lingkungan uji, jalankan migrasi lalu set `TEAM_WORKFLOW_ENABLED=true`. Image Docker produksi mengaktifkan mode tim melalui variabel container. Konfigurasi tersebut menampilkan My Space serta memberlakukan akses per peran dan penugasan. Kelola akun personel melalui Pengaturan. Pengingat diperiksa setiap menit oleh slot scheduler aktif. Lonceng segar kembali saat dibuka atau tab mendapat fokus. Polling melambat saat sepi atau koneksi bermasalah dan berhenti saat tab tersembunyi. Perintah Artisan `team:remind` dapat dipakai untuk memeriksa pengingat. Lihat [panduan stabilisasi](stabilization.md) untuk upgrade, backup dan pemulihan.
 
 Planner lama dan paket Drive dipertahankan oleh migrasi. Iboy dapat memilih **My Space → Perlu ditinjau** untuk menugaskan planner tanpa PIC atau memilih paket lama sebagai paket aktif. Paket lama yang telah siap dan masih valid dapat diteruskan dengan menetapkan Uploader. Sebelum mengubah konfigurasi pada instalasi yang sudah menjalankan mode tim, gunakan mode pemeliharaan dan pastikan prosedur pemulihan database, berkas, dan aturan akses sudah diuji.
 
@@ -75,7 +75,7 @@ Pemeriksaan integritas environment tanpa mengubah data:
 php scripts/check-local.php
 ```
 
-Penghapusan brand/konten dan penggantian media mencatat file yang harus dibersihkan dalam transaksi database yang sama. File baru dihapus setelah transaksi berhasil. Kegagalan storage disimpan pada `media_deletions` agar dapat dicoba ulang; UI memberi keterangan bila masih ada file tertunda. Percobaan ulang dijalankan setelah perubahan/penghapusan berikutnya, saat startup lewat script lokal, atau dengan `php artisan media:cleanup`. Untuk server hosting yang terus hidup, jalankan command tersebut melalui cron secara berkala. Tidak memerlukan modul Ruang Produksi atau worker modul tersebut.
+Penghapusan brand/konten dan penggantian media mencatat file lama yang harus dibersihkan dalam transaksi metadata. `php artisan media:cleanup` memproses antrean setelah commit dan menjadwalkan ulang kegagalan. Jadwal berproses atau terkait paket memakai arsip yang bisa dipulihkan. Arsip mempertahankan file dan riwayatnya.
 
 QA juga memeriksa pemulihan form setelah validasi gagal: mode edit tetap mengarah ke record yang sama, rich text dan platform dipertahankan, media tersimpan tetap tersedia, dan form tambah dibuka dalam keadaan baru. File upload baru perlu dipilih ulang setelah halaman dimuat ulang. Batas tanggal mengikuti kalender aplikasi: 1 Januari 2000 sampai 31 Desember 2100.
 

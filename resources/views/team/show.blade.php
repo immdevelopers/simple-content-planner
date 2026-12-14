@@ -4,7 +4,7 @@
 @php
     $user = auth()->user();
     $canRead = $user->can('view', $contentPlan);
-    $canProduce = $work?->isAssigned($user, 'producer_id') && in_array($work->stage, ['queued', 'production', 'materials']);
+    $canProduce = !$contentPlan->trashed() && $work?->isAssigned($user, 'producer_id') && in_array($work->stage, ['queued', 'production', 'materials']);
     $roleFields = ['writer_id' => 'Copywriter', 'producer_id' => 'Cam-Edit', 'uploader_id' => 'Uploader'];
     $stage = $contentPlan->teamStage();
     $phase = match ($stage) {
@@ -53,15 +53,23 @@
         @endif
         <aside class="team-card team-action-card">
             <h2>Langkah berikutnya</h2>
-            @if ($canSend)
+            @if ($contentPlan->trashed())
+                <p>Jadwal diarsipkan. Riwayat aktivitas dan materi tetap tersedia sesuai hak akses.</p>
+                @if ($package && $user->can('download', $package))<a class="btn" href="{{ $package->browserUrl() }}">Buka riwayat materi</a>@endif
+            @elseif ($canSend)
                 @can('update', $contentPlan)
                     <a class="btn" href="{{ route('brands.workspace', ['brand'=>$contentPlan->brand_id, 'year'=>$contentPlan->posting_date->year, 'month'=>$contentPlan->posting_date->month, 'edit_content'=>$contentPlan->id]) }}">Edit brief di Brand</a>
                 @endcan
+                @if ($needsLegacyPackage)
+                    <p>Ada materi lama untuk jadwal ini. Minta Super Admin memilih paket di Penugasan dan tenggat, lalu buka ulang tugas ini.</p>
+                    <button class="btn" type="button" data-copy="{{ $contentPlan->teamUrl() }}">Salin tautan untuk Super Admin</button>
+                @else
                 <x-team-action :plan="$contentPlan" :work="$work" action="send" label="Kirim ke produksi">
                     <label>Cam-Edit<select name="producer_id" required><option value="">Pilih Cam-Edit</option>@foreach ($members->get('pic', []) as $member)<option value="{{ $member->id }}" @selected((int) old('producer_id', $work->producer_id) === $member->id)>{{ $member->name }}</option>@endforeach</select></label>
                     <label>Uploader<select name="uploader_id" required><option value="">Pilih Uploader</option>@foreach ($members->get('uploader', []) as $member)<option value="{{ $member->id }}" @selected((int) old('uploader_id', $work->uploader_id ?? $contentPlan->brand->default_uploader_id) === $member->id)>{{ $member->name }}</option>@endforeach</select></label>
                     <label class="team-check"><input type="checkbox" name="confirmed" value="1" required> Brief siap dikirim</label>
                 </x-team-action>
+                @endif
             @elseif ($canProduce)
                 @if ($work->stage === 'queued')
                     <x-team-action :plan="$contentPlan" :work="$work" action="start" label="Mulai produksi" />
@@ -72,6 +80,7 @@
                 @endif
                 @if (in_array($work->stage, ['production', 'materials']))
                     @if ($package)<a class="btn {{ $work->stage === 'materials' ? 'primary' : '' }}" href="{{ $package->preparationUrl() }}">Buka Upload Konten</a>
+                    @elseif ($needsLegacyPackage)<p>Minta Super Admin memilih paket lama di Penugasan dan tenggat sebelum melanjutkan upload.</p>
                     @else<x-team-action :plan="$contentPlan" :work="$work" action="package" label="Siapkan materi" :primary="$work->stage === 'materials'" />@endif
                 @endif
                 <details><summary>Kembalikan brief untuk revisi</summary>
@@ -87,18 +96,18 @@
             @endif
         </aside>
     </div>
-    @if ($canAssign)
+    @if ($canAssign || $events?->count())
         <section class="team-card team-admin">
             <h2>Pengelolaan tugas</h2>
-            @if ($work?->stage !== 'published')
+            @if ($canAssign && $work?->stage !== 'published')
             <details @if (!$work) open @endif><summary>Penugasan dan tenggat</summary>
                 <x-team-action :plan="$contentPlan" :work="$work" action="assign" label="Simpan penugasan">
                     <div class="team-form-grid">
                         @foreach ($roleFields as $field => $roleLabel)
                         <label>{{ $roleLabel }}<select name="{{ $field }}"><option value="">Belum ditugaskan</option>@foreach ($members->get(\App\Models\TeamWorkflow::ROLES[$field], []) as $member)<option value="{{ $member->id }}" @selected((int) old($field, $work?->{$field}) === $member->id)>{{ $member->name }}</option>@endforeach</select></label>
                         @endforeach
-                        <label>Tenggat brief (WIB)<input type="datetime-local" name="brief_due_at" value="{{ $work?->brief_due_at?->copy()->timezone('Asia/Jakarta')->format('Y-m-d\TH:i') }}"></label>
-                        <label>Tenggat produksi (WIB)<input type="datetime-local" name="production_due_at" value="{{ $work?->production_due_at?->copy()->timezone('Asia/Jakarta')->format('Y-m-d\TH:i') }}"></label>
+                        <label>Tenggat brief (WIB)<input type="datetime-local" name="brief_due_at" value="{{ $work?->brief_due_auto ? '' : $work?->brief_due_at?->copy()->timezone('Asia/Jakarta')->format('Y-m-d\TH:i') }}"><small>{{ $work?->brief_due_at && $work->brief_due_auto === null ? 'Nilai lama dipertahankan. ' : '' }}Kosongkan untuk H−2 otomatis.</small></label>
+                        <label>Tenggat produksi (WIB)<input type="datetime-local" name="production_due_at" value="{{ $work?->production_due_auto ? '' : $work?->production_due_at?->copy()->timezone('Asia/Jakarta')->format('Y-m-d\TH:i') }}"><small>{{ $work?->production_due_at && $work->production_due_auto === null ? 'Nilai lama dipertahankan. ' : '' }}Kosongkan untuk H−1 otomatis.</small></label>
                         @if ($legacyPackages->isNotEmpty())
                         <label>Paket lama<select name="package_id"><option value="">Pilih paket bila akan dipakai kembali</option>@foreach ($legacyPackages as $legacy)<option value="{{ $legacy->id }}">{{ $legacy->title }} · {{ $legacy->status === 'ready' ? 'Siap' : 'Draft' }} · #{{ $legacy->id }}</option>@endforeach</select></label>
                         @endif
@@ -106,14 +115,15 @@
                 </x-team-action>
             </details>
             @endif
-            @if ($work && $work->stage !== 'published')
+            @if ($canAssign && $work && $work->stage !== 'published')
             <details><summary>Ubah jadwal tayang</summary>
                 <x-team-action :plan="$contentPlan" :work="$work" action="schedule" label="Simpan jadwal">
-                    <div class="team-form-grid"><label>Tanggal<input type="date" name="posting_date" value="{{ $contentPlan->posting_date->toDateString() }}" required></label><label>Jam (WIB)<input type="time" name="posting_time" value="{{ substr($contentPlan->posting_time ?? '', 0, 5) }}" required></label></div>
+                    <div class="team-form-grid"><label>Tanggal<input type="date" name="posting_date" value="{{ old('posting_date', $contentPlan->posting_date->toDateString()) }}" required></label><label>Jam (WIB)<input type="time" name="posting_time" value="{{ old('posting_time', substr($contentPlan->posting_time ?? '', 0, 5)) }}" @required($work->stage !== 'brief')></label></div>
+                    <label class="team-check"><input type="checkbox" name="confirm_manual_deadlines" value="1"> Pertahankan tenggat manual jika melewati jadwal baru.</label>
                 </x-team-action>
             </details>
             @endif
-            @if ($work?->publications)
+            @if ($canAssign && $work?->publications)
             <details><summary>Koreksi catatan tayang</summary>
                 <x-team-action :plan="$contentPlan" :work="$work" action="correct_publication" label="Koreksi catatan" :primary="false">
                     <label>Platform<select name="platform">@foreach ($work->publications as $platform => $record)<option value="{{ $platform }}">{{ config('drive.platforms')[$platform] ?? $platform }}</option>@endforeach</select></label>

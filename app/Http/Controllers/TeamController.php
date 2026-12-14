@@ -21,22 +21,25 @@ class TeamController extends Controller
         $contentPlan->load('brand', 'teamWorkflow.package');
         $user = $request->user();
         $work = $contentPlan->teamWorkflow;
+        $work?->setRelation('plan', $contentPlan);
         $package = $work?->package;
         abort_unless($user->isSuperAdmin() || $user->can('view', $contentPlan)
             || ($work?->isAssigned($user, 'uploader_id') && in_array($work->stage, ['ready', 'published'], true)), 403);
 
-        $canAssign = $user->isSuperAdmin();
-        $canSend = $work?->stage === 'brief' && $work->isAssigned($user, 'writer_id');
+        $canAssign = $user->isSuperAdmin() && ! $contentPlan->trashed();
+        $canSend = ! $contentPlan->trashed() && $work?->stage === 'brief' && $work->isAssigned($user, 'writer_id');
         $members = $canAssign || $canSend
             ? User::where('is_active', true)->whereIn('role', TeamWorkflow::ROLES)->orderBy('name')->get(['id', 'name', 'role'])->groupBy('role')
             : collect();
-        $events = $canAssign && $work ? DB::table('team_workflow_events')
+        $events = $user->isSuperAdmin() && $work ? DB::table('team_workflow_events')
             ->leftJoin('users', 'users.id', '=', 'team_workflow_events.actor_id')
             ->where('team_workflow_id', $work->id)->orderByDesc('team_workflow_events.id')
             ->select('action', 'data', 'team_workflow_events.created_at', 'users.name')->paginate(15, pageName: 'history_page') : null;
-        $legacyPackages = $canAssign && ! $package ? $contentPlan->drivePackages()->get(['id', 'title', 'status']) : collect();
+        $legacyCandidates = $contentPlan->drivePackages()->where('brand_id', $contentPlan->brand_id);
+        $needsLegacyPackage = ! $package && $legacyCandidates->exists();
+        $legacyPackages = $canAssign && $needsLegacyPackage ? $legacyCandidates->get(['id', 'title', 'status']) : collect();
 
-        return view('team.show', compact('contentPlan', 'work', 'package', 'canAssign', 'canSend', 'members', 'events', 'legacyPackages'));
+        return view('team.show', compact('contentPlan', 'work', 'package', 'canAssign', 'canSend', 'members', 'events', 'legacyPackages', 'needsLegacyPackage'));
     }
 
     public function change(Request $request, ContentPlan $contentPlan, string $action, TeamWork $work)
@@ -48,6 +51,8 @@ class TeamController extends Controller
             'producer_id' => ['nullable', 'integer', 'min:1'],
             'uploader_id' => ['nullable', 'integer', 'min:1'],
             'package_id' => ['nullable', 'integer', 'min:1'],
+            'material_revision' => ['nullable', 'integer', 'min:1'],
+            'confirm_manual_deadlines' => ['sometimes', 'accepted'],
             'brief_due_at' => ['nullable', 'date_format:Y-m-d\TH:i'],
             'production_due_at' => ['nullable', 'date_format:Y-m-d\TH:i'],
             'posting_date' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:2000-01-01', 'before_or_equal:2100-12-31'],
@@ -127,7 +132,8 @@ class TeamController extends Controller
         $item = (clone $query)->first();
         abort_unless($item, 404);
         $query->whereNull('read_at')->update(['read_at' => now()]);
-        $work = TeamWorkflow::with('plan', 'package')->findOrFail($item->team_workflow_id);
+        $work = TeamWorkflow::with(['plan' => fn ($plan) => $plan->withTrashed(), 'package'])->findOrFail($item->team_workflow_id);
+
         return redirect()->to($work->actionUrl($request->user()) ?? route('brands.index', ['tab' => 'space']));
     }
 }

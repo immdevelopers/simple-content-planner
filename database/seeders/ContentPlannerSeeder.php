@@ -5,24 +5,48 @@ namespace Database\Seeders;
 use App\Models\Brand;
 use App\Models\ContentPlan;
 use App\Models\User;
+use App\Rules\PasswordByteLimit;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rules\Password;
 
 class ContentPlannerSeeder extends Seeder
 {
     public function run(): void
     {
+        $email = env('CONTENT_PLANNER_ADMIN_EMAIL');
+        $password = env('CONTENT_PLANNER_ADMIN_PASSWORD');
+        if (app()->isProduction()) {
+            if (User::query()->where('role', 'super_admin')->where('is_active', true)->exists()) {
+                return;
+            }
+            $valid = Validator::make(['email' => $email, 'password' => $password], [
+                'email' => ['required', 'email', 'not_in:admin@imm.local,admin@example.com'],
+                'password' => ['required', 'string', 'max:72', new PasswordByteLimit, Password::defaults()],
+            ])->passes();
+            if (! $valid) {
+                throw new \RuntimeException('Konfigurasikan email dan password Super Admin produksi yang sah sebelum menjalankan seeder.');
+            }
+        }
         $user = User::query()->firstOrCreate(
-            ['email' => env('CONTENT_PLANNER_ADMIN_EMAIL') ?: 'admin@imm.local'],
+            ['email' => $email ?: 'admin@imm.local'],
             [
                 'name' => env('CONTENT_PLANNER_ADMIN_NAME') ?: 'IMM Local Admin',
-                'password' => Hash::make(env('CONTENT_PLANNER_ADMIN_PASSWORD') ?: 'password'),
+                'password' => Hash::make($password ?: 'password'),
                 'email_verified_at' => now(),
                 'is_active' => true,
                 'role' => 'super_admin',
             ],
         );
+        if (app()->isProduction()) {
+            if (! $user->isSuperAdmin() || ! $user->is_active) {
+                throw new \RuntimeException('Alamat Super Admin produksi sudah dipakai akun lain.');
+            }
+
+            return;
+        }
 
         $monthStart = now('Asia/Jakarta')->startOfMonth();
         $samples = [

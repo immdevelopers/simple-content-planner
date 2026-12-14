@@ -24,6 +24,9 @@
                 </div>
             </div>
             <div class="workspace-hero-actions">
+                @if (auth()->user()->isSuperAdmin())
+                    <a class="btn" href="{{ route('contents.archive', $brand) }}">Arsip jadwal</a>
+                @endif
                 <a class="workspace-calendar-link" href="{{ route('brands.index', ['tab' => 'calendar', 'period' => $selectedMonth->format('Y-m'), 'brands' => $brand->id]) }}"><svg aria-hidden="true"><use href="#i-calendar"/></svg>Lihat kalender brand</a>
                 @can('create', [\App\Models\ContentPlan::class, $brand])
                     <button class="btn workspace-create" type="button" data-open-modal="content-modal" data-new-content><svg aria-hidden="true"><use href="#i-plus"/></svg>Tambah konten</button>

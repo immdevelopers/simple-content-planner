@@ -30,6 +30,10 @@ class ContentPlanPolicy
 
     public function update(User $user, ContentPlan $contentPlan): bool
     {
+        if ($contentPlan->trashed()) {
+            return false;
+        }
+
         if (! TeamWorkflow::enabled()) {
             return $user->canWritePlanner();
         }

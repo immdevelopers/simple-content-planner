@@ -7,6 +7,7 @@ use App\Models\DriveFile;
 use App\Models\DrivePackage;
 use App\Models\User;
 use App\Services\DriveChunkUploadService;
+use App\Services\DriveStorageService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -206,5 +207,46 @@ class DriveChunkUploadTest extends TestCase
             $this->assertSame(hash('sha256', $bytes.'z'), hash('sha256', Storage::disk('drive')->get($file->path)));
             $this->assertFalse(Storage::disk('drive')->directoryExists($directory));
         }
+    }
+
+    public function test_exact_four_mib_upload_retry_checks_bytes_without_advancing_position_or_revision(): void
+    {
+        $url = route('drive.files.store', $this->package);
+        $token = (string) Str::uuid();
+        $data = fn (string $bytes, string $id) => [
+            'kind' => 'attachment', 'upload_token' => $id,
+            'files' => [UploadedFile::fake()->createWithContent('payload.txt', $bytes)],
+        ];
+        $bytes = str_repeat('a', 4 * 1024 * 1024);
+        $this->postJson($url, $data($bytes, $token))->assertCreated();
+        $revision = $this->package->fresh()->material_revision;
+        $this->postJson($url, $data($bytes, $token))->assertCreated();
+        $this->postJson($url, $data('b'.substr($bytes, 1), $token))->assertUnprocessable();
+        $this->assertSame($revision, $this->package->fresh()->material_revision);
+        $this->assertSame(1, $this->package->files()->count());
+        $this->assertSame(1, $this->package->files()->firstOrFail()->position);
+        $this->postJson($url, $data($bytes, (string) Str::uuid()))->assertCreated();
+        $this->assertSame([1, 2], $this->package->files()->pluck('position')->all());
+    }
+
+    public function test_insufficient_volume_space_during_assembly_preserves_received_parts(): void
+    {
+        $first = str_repeat('a', DriveChunkUploadService::CHUNK_BYTES);
+        $size = strlen($first) + 1;
+        $token = (string) Str::uuid();
+        $this->chunk($token, $first, $size)->assertOk();
+        $this->partialMock(DriveStorageService::class, function ($mock) use ($size): void {
+            $mock->shouldReceive('requireSpace')->with(1, \Mockery::type('string'))->once();
+            $mock->shouldReceive('requireSpace')->with($size, \Mockery::type('string'))->once()
+                ->andThrow(new \RuntimeException('Simulated full volume'));
+        });
+        $this->chunk($token, 'z', $size, 1)->assertStatus(503);
+        $directory = 'chunk-uploads/'.$this->pic->id.'/'.$token;
+        Storage::disk('drive')->assertExists([$directory.'/0.part', $directory.'/1.part', $directory.'/manifest.json']);
+        Storage::disk('drive')->assertMissing($directory.'/assembled');
+        $this->assertSame(0, $this->package->files()->count());
+        $this->forgetMock(DriveStorageService::class);
+        $this->chunk($token, $first, $size)->assertCreated();
+        $this->assertSame(1, $this->package->files()->count());
     }
 }

@@ -5,12 +5,22 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class DrivePackage extends Model
 {
     public const TYPES = ['video' => 'Video / Reels', 'carousel' => 'Carousel', 'story' => 'Story', 'single' => 'Single image', 'other' => 'File lainnya'];
 
     protected $fillable = ['brand_id', 'folder_id', 'content_plan_id', 'created_by', 'ready_by', 'title', 'type', 'status', 'platforms', 'caption', 'instructions', 'posting_date', 'posting_time', 'ready_at'];
+
+    protected static function booted(): void
+    {
+        static::updating(function (self $package): void {
+            if ($package->isDirty(['caption', 'instructions', 'type', 'title', 'platforms', 'posting_date', 'posting_time', 'content_plan_id'])) {
+                $package->material_revision++;
+            }
+        });
+    }
 
     protected function casts(): array
     {
@@ -29,7 +39,7 @@ class DrivePackage extends Model
 
     public function contentPlan(): BelongsTo
     {
-        return $this->belongsTo(ContentPlan::class);
+        return $this->belongsTo(ContentPlan::class)->withTrashed();
     }
 
     public function creator(): BelongsTo
@@ -47,7 +57,7 @@ class DrivePackage extends Model
         return $this->hasMany(DriveFile::class)->orderBy('position')->orderBy('id');
     }
 
-    public function teamWorkflow(): \Illuminate\Database\Eloquent\Relations\HasOne
+    public function teamWorkflow(): HasOne
     {
         return $this->hasOne(TeamWorkflow::class, 'package_id');
     }

@@ -5,11 +5,13 @@
     "scripts": {
         "build": "vite build",
         "dev": "vite",
-        "test:ui": "node --test tests/js/clipboard.test.mjs tests/js/drive-upload.test.mjs tests/js/planner-fields.test.mjs"
+        "test:ui": "node --test tests/js/clipboard.test.mjs tests/js/drive-upload.test.mjs tests/js/planner-fields.test.mjs tests/js/notice-polling.test.mjs",
+        "test:browser": "node --test tests/browser/planner.test.mjs"
     },
     "devDependencies": {
         "concurrently": "^10.0.3",
         "laravel-vite-plugin": "^3.1",
+        "playwright": "1.58.2",
         "vite": "^8.0.0"
     }
 }

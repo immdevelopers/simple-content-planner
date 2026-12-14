@@ -1,24 +1,26 @@
+import { noticePoller } from './notice-polling.js';
+
 document.addEventListener('DOMContentLoaded', () => {
     const inbox = document.querySelector('[data-team-notices]');
     if (!inbox) return;
     const list = inbox.querySelector('[data-team-notice-list]');
     const count = inbox.querySelector('[data-team-unread]');
     const trigger = inbox.querySelector('summary');
-    let reading = false;
     let previous = '';
-
-    async function update() {
-        if (document.hidden || reading) return;
-        reading = true;
-        try {
-            const response = await fetch(inbox.dataset.url, { headers: { Accept: 'application/json' }, cache: 'no-store', signal: AbortSignal.timeout(4000) });
+    const { refresh, schedule } = noticePoller({
+        visible: () => !document.hidden,
+        open: () => inbox.open,
+        async load(signal) {
+            const response = await fetch(inbox.dataset.url, { headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' }, cache: 'no-store', signal });
             if (!response.ok) throw new Error('Inbox unavailable');
-            const data = await response.json();
+            return response.json();
+        },
+        apply(data) {
             count.textContent = data.unread > 99 ? '99+' : data.unread;
             count.hidden = !data.unread;
             trigger.setAttribute('aria-label', data.unread ? `Notifikasi, ${data.unread} belum dibaca` : 'Notifikasi');
-            const signature = JSON.stringify(data.items);
-            if (signature === previous) return;
+            const signature = JSON.stringify([data.unread, data.items]);
+            if (signature === previous) return false;
             previous = signature;
             const focused = list.contains(document.activeElement) ? document.activeElement.dataset.notice : null;
             const rows = data.items.map((item) => {
@@ -48,16 +50,16 @@ document.addEventListener('DOMContentLoaded', () => {
             }
             list.replaceChildren(...rows);
             if (focused) [...list.querySelectorAll('[data-notice]')].find((item) => item.dataset.notice === focused)?.focus();
-        } catch {
+            return true;
+        },
+        onFailure() {
             if (!previous) list.textContent = 'Notifikasi belum tersambung. Mencoba kembali…';
-        } finally {
-            reading = false;
-        }
-    }
+        },
+    });
 
-    inbox.addEventListener('toggle', () => { if (inbox.open) update(); });
-    document.addEventListener('visibilitychange', update);
-    window.addEventListener('online', update);
-    setInterval(update, 4000);
-    update();
+    inbox.addEventListener('toggle', () => { if (inbox.open) refresh(); else schedule(); });
+    document.addEventListener('visibilitychange', refresh);
+    window.addEventListener('online', refresh);
+    window.addEventListener('focus', refresh);
+    refresh();
 });

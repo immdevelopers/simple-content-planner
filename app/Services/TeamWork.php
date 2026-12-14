@@ -46,43 +46,53 @@ class TeamWork
                             $work->{$key} = isset($input[$key]) ? $this->member($input[$key], $role)->id : null;
                         }
                     }
-                    foreach (['brief_due_at', 'production_due_at'] as $key) {
+                    foreach (['brief' => 2, 'production' => 1] as $kind => $days) {
+                        $key = $kind.'_due_at';
                         if (array_key_exists($key, $input)) {
-                            $work->{$key} = $input[$key] ? Carbon::parse($input[$key], 'Asia/Jakarta')->setTimezone(config('app.timezone')) : null;
+                            $work->{$kind.'_due_auto'} = empty($input[$key]);
+                            $work->{$key} = $input[$key] ? Carbon::parse($input[$key], 'Asia/Jakarta')->setTimezone(config('app.timezone'))
+                                : TeamWorkflow::scheduledAt($plan)->subDays($days)->setTimezone(config('app.timezone'));
                         }
                     }
                     if ($before === 'review' && $work->writer_id) {
                         $work->stage = 'brief';
                     }
                     if (! empty($input['package_id'])) {
-                        $this->require(! $work->package_id && in_array($before, ['brief', 'review'], true), 'Pilih paket lama pada awal penugasan.');
-                        $legacy = $plan->drivePackages()->lockForUpdate()->findOrFail($input['package_id']);
+                        $this->require(! $work->package_id && empty($work->publications)
+                            && in_array($before, ['brief', 'review', 'queued', 'production', 'materials'], true), 'Paket aktif atau catatan tayang sudah tersedia.');
+                        $legacy = $plan->drivePackages()->where('brand_id', $plan->brand_id)->lockForUpdate()->find($input['package_id']);
+                        $this->require($legacy && in_array($legacy->status, ['draft', 'ready'], true), 'Pilih paket lama yang terhubung ke brand dan jadwal ini.');
                         $legacy->fill(DrivePlannerSelection::metadata($plan));
                         if ($legacy->status === 'ready') {
                             $this->member($work->uploader_id, 'uploader');
                             $this->require($plan->posting_time, 'Lengkapi jam tayang planner sebelum meneruskan paket lama.');
-                            foreach ($this->readiness->checks($legacy) as $check) {
+                            foreach ($this->readiness->checks($legacy, forHandoff: true) as $check) {
                                 $this->require($check['met'], $check['message']);
                             }
-                            $work->stage = 'ready';
+                            if ($before === 'materials' || ($plan->is_made && in_array($before, ['brief', 'review'], true))) {
+                                $work->stage = 'ready';
+                            } else {
+                                $event['legacy_ready_at'] = $legacy->ready_at;
+                                $event['legacy_ready_by'] = $legacy->ready_by;
+                                $legacy->fill(['status' => 'draft', 'ready_by' => null, 'ready_at' => null]);
+                            }
                         }
                         $legacy->save();
                         $work->package_id = $legacy->id;
                     }
-                    $event = $work->only(['writer_id', 'producer_id', 'uploader_id', 'brief_due_at', 'production_due_at']);
+                    $event += $work->only(['writer_id', 'producer_id', 'uploader_id', 'brief_due_at', 'production_due_at', 'package_id']);
                     $ownerField = $work->responsibility();
                     $recipient = $ownerField && ($work->isDirty($ownerField) || $before !== $work->stage) ? $work->{$ownerField} : null;
                     break;
                 case 'send':
                     $this->require($before === 'brief', 'Brief sudah dikirim atau belum ditugaskan.');
+                    $this->require($work->package_id || ! $plan->drivePackages()->where('brand_id', $plan->brand_id)->exists(), 'Minta Super Admin memilih paket lama di pengaturan tugas sebelum mengirim brief.');
                     $this->require(! empty($input['confirmed']), 'Centang bahwa brief siap dikirim.');
                     $this->require($plan->posting_time && trim(html_entity_decode(strip_tags((string) $plan->detail_html))) !== '', 'Isi brief dan jam tayang sebelum mengirim.');
                     $work->producer_id = $this->member($input['producer_id'] ?? $work->producer_id, 'pic')->id;
                     $work->uploader_id = $this->member($input['uploader_id'] ?? $work->uploader_id ?? $plan->brand->default_uploader_id, 'uploader')->id;
                     $this->require($work->writer_id || $actor->isSuperAdmin(), 'Tetapkan penanggung jawab brief.');
-                    $scheduled = Carbon::parse($plan->posting_date->toDateString().' '.$plan->posting_time, 'Asia/Jakarta');
-                    $work->brief_due_at ??= $scheduled->copy()->subDays(2)->setTimezone(config('app.timezone'));
-                    $work->production_due_at ??= $scheduled->copy()->subDay()->setTimezone(config('app.timezone'));
+                    $this->syncDeadlines($work, $plan, true);
                     $work->brief_revision++;
                     $work->stage = 'queued';
                     $work->revision_reason = null;
@@ -119,7 +129,7 @@ class TeamWork
                     if ($work->package_id) {
                         return $work;
                     }
-                    $this->require(! $plan->drivePackages()->exists(), 'Ada paket lama untuk konten ini. Minta Iboy memilih paket yang dipakai di pengelolaan tugas.');
+                    $this->require(! $plan->drivePackages()->where('brand_id', $plan->brand_id)->exists(), 'Ada paket lama untuk konten ini. Minta Iboy memilih paket yang dipakai di pengelolaan tugas.');
                     $package = $plan->brand->drivePackages()->create([
                         ...DrivePlannerSelection::metadata($plan),
                         'content_plan_id' => $plan->id,
@@ -133,6 +143,8 @@ class TeamWork
                     $this->member($work->uploader_id, 'uploader');
                     $package = $this->package($work);
                     $this->require($package->status === 'draft', 'Paket sudah diserahkan.');
+                    $this->require(isset($input['material_revision']) && (int) $input['material_revision'] === (int) $package->material_revision,
+                        'Materi telah berubah atau belum ditinjau. Muat ulang, periksa file dan caption, lalu serahkan kembali.');
                     foreach ($this->readiness->checks($package, forHandoff: true) as $check) {
                         $this->require($check['met'], $check['message']);
                     }
@@ -140,6 +152,7 @@ class TeamWork
                     $work->stage = 'ready';
                     $work->revision_reason = null;
                     $recipient = $work->uploader_id;
+                    $event = ['package_id' => $package->id, 'material_revision' => $package->material_revision];
                     break;
                 case 'asset_revision':
                     $this->require($before === 'ready' && empty($work->publications), 'Setelah ada platform tayang, minta Iboy melakukan koreksi.');
@@ -174,9 +187,12 @@ class TeamWork
                     break;
                 case 'schedule':
                     $this->require($before !== 'published', 'Konten sudah tayang.');
-                    $this->require(! empty($input['posting_date']) && ! empty($input['posting_time']), 'Isi tanggal dan jam tayang.');
-                    $event = ['previous' => $plan->formatted_schedule, 'new' => $input['posting_date'].' '.$input['posting_time']];
-                    $plan->update(['posting_date' => $input['posting_date'], 'posting_time' => $input['posting_time']]);
+                    $this->require(! empty($input['posting_date']) && ($before === 'brief' || ! empty($input['posting_time'])), 'Isi tanggal dan jam tayang.');
+                    $event = ['previous' => $plan->formatted_schedule];
+                    $plan->fill(['posting_date' => $input['posting_date'], 'posting_time' => $input['posting_time'] ?? null]);
+                    $this->syncDeadlines($work, $plan, ! empty($input['confirm_manual_deadlines']));
+                    $plan->save();
+                    $event += ['new' => $plan->formatted_schedule];
                     break;
                 default:
                     abort(404);
@@ -184,6 +200,9 @@ class TeamWork
 
             $work->version++;
             $work->save();
+            if (in_array($action, ['assign', 'schedule', 'send', 'start', 'brief_revision', 'produced', 'handoff', 'asset_revision', 'publish'], true)) {
+                $this->retirePreviousReminders($work->setRelation('plan', $plan));
+            }
             $this->record($work, $actor, $action, [
                 'from' => $before, 'to' => $work->stage, ...$event,
                 'revision_reason' => $work->revision_reason,
@@ -209,6 +228,22 @@ class TeamWork
 
             return $work;
         }, 3);
+    }
+
+    public function syncDeadlines(TeamWorkflow $work, ContentPlan $schedule, bool $confirmed): void
+    {
+        $scheduled = TeamWorkflow::scheduledAt($schedule);
+        foreach (['brief' => 2, 'production' => 1] as $kind => $days) {
+            $key = $kind.'_due_at';
+            $auto = $kind.'_due_auto';
+            if ($work->{$auto} === true || $work->{$key} === null) {
+                $work->{$auto} = true;
+                $work->{$key} = $scheduled->copy()->subDays($days)->setTimezone(config('app.timezone'));
+            } else {
+                $this->require($confirmed || $work->{$key}->lte($scheduled),
+                    'Tenggat manual atau tenggat lama melewati jadwal tayang baru. Tinjau tenggat dan centang konfirmasi untuk mempertahankannya.');
+            }
+        }
     }
 
     public function record(TeamWorkflow $work, User $actor, string $action, array $data): void
@@ -237,33 +272,66 @@ class TeamWork
         ]);
     }
 
+    public function retirePreviousReminders(TeamWorkflow $work): void
+    {
+        $pending = DB::table('team_notices')->where('team_workflow_id', $work->id)
+            ->whereNull('read_at')->where('source_key', 'like', '%:due:%');
+        $field = $work->responsibility();
+        $due = $work->dueAt();
+        if ($field && $work->{$field} && $due) {
+            $validPrefix = $work->id.':'.$work->{$field}.':due:'.$field.':'.$due->timestamp.':';
+            $pending->where('source_key', 'not like', $validPrefix.'%');
+        }
+        $pending->update(['read_at' => now()]);
+    }
+
     public function remind(): void
     {
-        TeamWorkflow::query()->whereIn('stage', ['brief', 'queued', 'production', 'materials', 'ready'])
+        TeamWorkflow::query()->join('content_plans', 'content_plans.id', '=', 'team_workflows.content_plan_id')
+            ->whereNull('content_plans.deleted_at')->select('team_workflows.*')
+            ->whereRaw(TeamWorkflow::dueSql().' <= ?', [now()->addDay()->toDateTimeString()])
+            ->where(function ($query): void {
+                foreach (TeamWorkflow::OWNER_STAGES as $field => $stages) {
+                    $query->orWhere(fn ($workflow) => $workflow->whereIn('stage', $stages)
+                        ->whereExists(fn ($member) => $member->from('users')
+                            ->whereColumn('users.id', 'team_workflows.'.$field)
+                            ->where('is_active', true)->where('role', TeamWorkflow::ROLES[$field])));
+                }
+            })
             ->with('plan')->chunkById(100, function ($workflows): void {
                 foreach ($workflows as $work) {
                     $field = $work->responsibility();
                     $recipient = $work->{$field};
-                    $due = $work->dueAt();
+                    $due = $work->plan ? $work->dueAt() : null;
                     if (! $recipient || ! $due || $due->gt(now()->addDay())) {
                         continue;
                     }
                     $late = $due->lte(now());
                     $source = $work->id.':'.$recipient.':due:'.$field.':'.$due->timestamp.':'.($late ? 'late' : 'soon');
                     $message = $late ? 'Tugas melewati tenggat' : 'Tenggat tugas dalam 24 jam';
+                    if (DB::table('team_notices')->where('source_key', $source)->exists()) {
+                        continue;
+                    }
 
-                    // Recheck the assignment and the member's current role in the insert itself.
-                    DB::table('team_notices')->insertOrIgnoreUsing(
-                        ['user_id', 'team_workflow_id', 'source_key', 'message', 'created_at'],
-                        DB::table('team_workflows')->join('users', 'users.id', '=', 'team_workflows.'.$field)
-                            ->where('team_workflows.id', $work->id)->where('team_workflows.version', $work->version)
-                            ->where('team_workflows.stage', $work->stage)
-                            ->where('users.id', $recipient)->where('users.is_active', true)
-                            ->where('users.role', TeamWorkflow::ROLES[$field])
-                            ->selectRaw('users.id, team_workflows.id, ?, ?, ?', [$source, $message, now()])
-                    );
+                    DB::transaction(function () use ($work, $field, $recipient, $source, $message): void {
+                        // Archiving and workflow changes lock the planner first, then its workflow.
+                        if (! ContentPlan::whereKey($work->content_plan_id)->lockForUpdate()->first(['id'])) {
+                            return;
+                        }
+
+                        // Recheck the assignment and the member's current role in the insert itself.
+                        DB::table('team_notices')->insertOrIgnoreUsing(
+                            ['user_id', 'team_workflow_id', 'source_key', 'message', 'created_at'],
+                            DB::table('team_workflows')->join('users', 'users.id', '=', 'team_workflows.'.$field)
+                                ->where('team_workflows.id', $work->id)->where('team_workflows.version', $work->version)
+                                ->where('team_workflows.stage', $work->stage)
+                                ->where('users.id', $recipient)->where('users.is_active', true)
+                                ->where('users.role', TeamWorkflow::ROLES[$field])
+                                ->selectRaw('users.id, team_workflows.id, ?, ?, ?', [$source, $message, now()])
+                        );
+                    }, attempts: 3);
                 }
-            });
+            }, 'team_workflows.id', 'id');
     }
 
     private function member(mixed $id, string $role): User

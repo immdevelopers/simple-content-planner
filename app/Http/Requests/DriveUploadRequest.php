@@ -16,7 +16,8 @@ class DriveUploadRequest extends DriveRequest
     {
         return [
             'kind' => ['required', 'string', Rule::in(['asset', 'thumbnail', 'attachment'])],
-            'files' => ['required', 'array', 'min:1', 'max:'.($this->input('kind') === 'thumbnail' ? 1 : config('drive.max_files'))],
+            'upload_token' => ['nullable', 'uuid'],
+            'files' => ['required', 'array', 'min:1', 'max:'.($this->input('kind') === 'thumbnail' || $this->filled('upload_token') ? 1 : config('drive.max_files'))],
             'files.*' => self::fileRules($this->input('kind', 'asset')),
         ];
     }

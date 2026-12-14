@@ -67,7 +67,7 @@
         @if ($managed && $editable)
         <section class="drive-surface team-publish" id="upload-caption">
             <h3>Caption final</h3>
-            <form class="team-form" method="POST" action="{{ route('drive.packages.update', $drivePackage) }}" data-drive-caption-form="{{ auth()->id() }}:{{ $drivePackage->id }}">
+            <form class="team-form" method="POST" action="{{ route('drive.packages.update', $drivePackage) }}" data-drive-caption-form="{{ auth()->id() }}:{{ $drivePackage->id }}" data-saved-caption="{{ $drivePackage->caption }}" @if(session()->hasOldInput('caption')) data-returned-caption @endif>
                 @csrf @method('PUT')
                 <input type="hidden" name="brand_id" value="{{ $drivePackage->brand_id }}">
                 <input type="hidden" name="content_plan_id" value="{{ $drivePackage->content_plan_id }}">

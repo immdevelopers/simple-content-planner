@@ -11,8 +11,13 @@ use App\Models\TeamWorkflow;
 use App\Services\MediaCleanupService;
 use App\Services\MediaStorageService;
 use App\Services\RichTextSanitizer;
+use App\Services\TeamWork;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Throwable;
 
 class ContentPlanController extends Controller
@@ -21,6 +26,7 @@ class ContentPlanController extends Controller
         private readonly RichTextSanitizer $sanitizer,
         private readonly MediaStorageService $media,
         private readonly MediaCleanupService $cleanup,
+        private readonly TeamWork $teamWork,
     ) {}
 
     public function store(StoreContentPlanRequest $request, Brand $brand): RedirectResponse
@@ -79,13 +85,14 @@ class ContentPlanController extends Controller
             }
 
             DB::transaction(function () use ($request, $contentPlan, $retainedIds, $removedImages, $uploadedMetadata): void {
+                $work = null;
                 if (TeamWorkflow::enabled()) {
                     $locked = ContentPlan::lockForUpdate()->findOrFail($contentPlan->id);
                     $this->authorize('update', $locked);
                     if ((int) ($locked->teamWorkflow?->version ?? 0) !== $request->integer('workflow_version')) {
-                        throw \Illuminate\Validation\ValidationException::withMessages(['workflow' => 'Brief sudah diubah. Salin perubahan yang masih diperlukan lalu muat ulang sebelum menyimpan.']);
+                        throw ValidationException::withMessages(['workflow' => 'Brief sudah diubah. Salin perubahan yang masih diperlukan lalu muat ulang sebelum menyimpan.']);
                     }
-                    $locked->teamWorkflow?->increment('version');
+                    $work = $locked->teamWorkflow;
                 }
                 $validated = $request->validated();
                 $contentType = ContentType::resolveFor(
@@ -94,7 +101,24 @@ class ContentPlanController extends Controller
                     $validated['new_type'] ?? null,
                 );
                 $validated['type'] = $contentType->slug;
-                $contentPlan->update($this->payload($validated));
+                $previousSchedule = $contentPlan->formatted_schedule;
+                $contentPlan->fill($this->payload($validated));
+                $scheduleChanged = $work && $contentPlan->isDirty(['posting_date', 'posting_time']);
+                if ($scheduleChanged) {
+                    $this->teamWork->syncDeadlines($work, $contentPlan, $request->boolean('confirm_manual_deadlines'));
+                }
+                $contentPlan->save();
+                if ($work) {
+                    $work->version++;
+                    $work->save();
+                }
+                if ($scheduleChanged) {
+                    $this->teamWork->retirePreviousReminders($work->setRelation('plan', $contentPlan));
+                    $this->teamWork->record($work, $request->user(), 'schedule', ['previous' => $previousSchedule, 'new' => $contentPlan->formatted_schedule]);
+                    foreach (array_unique(array_filter([$work->writer_id, $work->producer_id, $work->uploader_id])) as $id) {
+                        $this->teamWork->notice($work, $id, 'schedule:'.$work->version, 'Jadwal tayang berubah');
+                    }
+                }
 
                 foreach ($removedImages as $image) {
                     $image->delete();
@@ -113,50 +137,86 @@ class ContentPlanController extends Controller
             foreach ($uploadedKeys as $key) {
                 rescue(fn () => $this->media->deleteObject($key), report: true);
             }
-            report($exception);
-
-            if ($exception instanceof \Illuminate\Auth\Access\AuthorizationException || $exception instanceof \Symfony\Component\HttpKernel\Exception\HttpExceptionInterface) {
+            if ($exception instanceof AuthorizationException || $exception instanceof HttpExceptionInterface) {
                 throw $exception;
             }
-            if ($exception instanceof \Illuminate\Validation\ValidationException) {
-                return back()->withInput($request->except('images'))->withErrors($exception->errors());
+            if ($exception instanceof ValidationException) {
+                return redirect()->to($this->workspaceUrl($contentPlan->brand, $contentPlan))
+                    ->withInput($request->except('images'))->withErrors($exception->errors());
             }
+
+            report($exception);
 
             return back()->withInput($request->except('images'))->withErrors([
                 'images' => 'Upload media gagal sehingga perubahan konten dibatalkan. Silakan coba lagi.',
             ]);
         }
 
-        $pending = $this->cleanup->flush();
-
         return redirect()->to($this->workspaceUrl($contentPlan->brand, $contentPlan))
-            ->with($pending ? 'status' : 'success', $pending
-                ? 'Konten berhasil diperbarui. Beberapa file lama masih menunggu pembersihan.'
-                : 'Konten berhasil diperbarui.');
+            ->with('success', 'Konten berhasil diperbarui.');
     }
 
-    public function destroy(ContentPlan $contentPlan): RedirectResponse
+    public function destroy(Request $request, ContentPlan $contentPlan): RedirectResponse
     {
         $this->authorize('delete', $contentPlan);
         $contentPlan->load('images', 'brand');
         $brand = $contentPlan->brand;
 
         try {
-            DB::transaction(function () use ($contentPlan): void {
-                $this->cleanup->queue($contentPlan->images->pluck('file_path')->all());
-                $contentPlan->delete();
-            });
+            $archived = DB::transaction(function () use ($contentPlan, $request): bool {
+                $locked = ContentPlan::lockForUpdate()->findOrFail($contentPlan->id);
+                $locked->drivePackages()->lockForUpdate()->get(['id']);
+                if ($locked->requiresArchive()) {
+                    $locked->delete();
+                    if ($work = $locked->teamWorkflow) {
+                        $work->increment('version');
+                        $this->teamWork->record($work, $request->user(), 'archive', ['stage' => $work->stage]);
+                        DB::table('team_notices')->where('team_workflow_id', $work->id)->whereNull('read_at')
+                            ->where('source_key', 'like', '%:due:%')->update(['read_at' => now()]);
+                    }
+
+                    return true;
+                }
+                $this->cleanup->queue($locked->images()->pluck('file_path')->all());
+                $locked->forceDelete();
+
+                return false;
+            }, attempts: 3);
         } catch (Throwable $exception) {
             report($exception);
 
             return back()->withErrors(['content' => 'Konten gagal dihapus dari penyimpanan.']);
         }
 
-        $pending = $this->cleanup->flush();
+        if ($archived) {
+            return redirect()->route('contents.archive', $brand)->with('success', 'Jadwal diarsipkan. Tugas, riwayat, paket dan file tetap tersimpan.');
+        }
 
-        return redirect()->route('brands.workspace', $brand)->with($pending ? 'status' : 'success', $pending
-            ? 'Konten berhasil dihapus. Beberapa file masih menunggu pembersihan.'
-            : 'Konten berhasil dihapus.');
+        return redirect()->route('brands.workspace', $brand)->with('success', 'Konten berhasil dihapus.');
+    }
+
+    public function archive(Request $request, Brand $brand)
+    {
+        abort_unless($request->user()->isSuperAdmin(), 403);
+        $plans = $brand->contentPlans()->onlyTrashed()->with('teamWorkflow')
+            ->orderByDesc('deleted_at')->orderByDesc('id')->paginate(20);
+
+        return view('contents.archive', compact('brand', 'plans'));
+    }
+
+    public function restore(Request $request, ContentPlan $contentPlan): RedirectResponse
+    {
+        $this->authorize('delete', $contentPlan);
+        DB::transaction(function () use ($request, $contentPlan): void {
+            $locked = ContentPlan::onlyTrashed()->lockForUpdate()->findOrFail($contentPlan->id);
+            $locked->restore();
+            if ($work = $locked->teamWorkflow) {
+                $work->increment('version');
+                $this->teamWork->record($work, $request->user(), 'restore', ['stage' => $work->stage]);
+            }
+        });
+
+        return redirect()->to($this->workspaceUrl($contentPlan->brand, $contentPlan))->with('success', 'Jadwal dipulihkan dengan riwayat dan materi sebelumnya.');
     }
 
     private function payload(array $validated): array

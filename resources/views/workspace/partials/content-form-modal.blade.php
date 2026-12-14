@@ -12,10 +12,11 @@
 @endphp
 <div class="overlay {{ $errors->any() ? 'open' : '' }}" id="content-modal" data-modal>
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="content-modal-title">
-        <form method="POST" action="{{ $editingPlan ? route('contents.update', $editingPlan) : route('contents.store', $brand) }}" enctype="multipart/form-data" id="content-form" data-create-url="{{ route('contents.store', $brand) }}" data-default-date="{{ $selectedMonth->format('Y-m-d') }}" data-draft-context="{{ $editingPlan ? 'content-'.$editingPlan->id : 'new-content' }}">
+        <form method="POST" action="{{ $editingPlan ? route('contents.update', $editingPlan) : route('contents.store', $brand) }}" enctype="multipart/form-data" id="content-form" data-create-url="{{ route('contents.store', $brand) }}" data-default-date="{{ $selectedMonth->format('Y-m-d') }}" data-draft-context="{{ $editingPlan ? 'content-'.$editingPlan->id : 'new-content' }}" @if (old('_method')) data-recovered-draft="true" @endif>
             @csrf
             <input type="hidden" name="_method" value="{{ $editingPlan ? 'PUT' : 'POST' }}" data-method-input>
-            @if ($teamEdit)<input type="hidden" name="workflow_version" value="{{ is_numeric(old('workflow_version')) ? old('workflow_version') : ($editingPlan?->teamWorkflow?->version ?? 0) }}">@endif
+            <input type="hidden" name="content_plan_id" value="{{ $editingPlan?->id }}">
+            @if ($teamEdit)<input type="hidden" name="workflow_version" value="{{ $editingPlan ? (is_numeric(old('workflow_version')) ? old('workflow_version') : '') : 0 }}">@endif
             <div class="modal-head">
                 <div>
                     <h2 class="modal-title" id="content-modal-title">Content Planner</h2>
@@ -25,6 +26,14 @@
                 <button class="btn icon-only" type="button" data-close-modal aria-label="Tutup"><span class="icon"><svg><use href="#i-close"/></svg></span></button>
             </div>
             <div class="modal-body">
+                @if ($errors->any())
+                    <ul class="field-help" role="alert" data-content-form-errors>
+                        @foreach ($errors->all() as $error)<li>{{ $error }}</li>@endforeach
+                    </ul>
+                    @if ($teamEdit && $editingPlan && str_contains($errors->first('workflow'), 'tenggat'))
+                        <label class="team-check"><input type="checkbox" name="confirm_manual_deadlines" value="1"> Pertahankan tenggat manual jika melewati jadwal baru.</label>
+                    @endif
+                @endif
                 <div class="content-editor-layout">
                 <section class="content-settings" aria-labelledby="content-settings-title">
                 <h3 id="content-settings-title">Jadwal & platform</h3>

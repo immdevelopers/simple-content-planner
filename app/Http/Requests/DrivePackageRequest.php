@@ -19,7 +19,7 @@ class DrivePackageRequest extends DriveRequest
         return [
             'brand_id' => ['required', 'integer', Rule::in([$this->brandId()])],
             'planner_month' => ['required', 'string', 'regex:/^(20\d{2}|2100)-(0[1-9]|1[0-2])$/D'],
-            'content_plan_id' => ['required', 'integer', Rule::exists('content_plans', 'id')->where('brand_id', $this->brandId())],
+            'content_plan_id' => ['required', 'integer', Rule::exists('content_plans', 'id')->where('brand_id', $this->brandId())->whereNull('deleted_at')],
             'folder_id' => ['nullable', 'integer', Rule::exists('drive_folders', 'id')->where('brand_id', $this->brandId())],
             'caption' => ['nullable', 'string', 'max:20000'],
         ];

@@ -178,7 +178,6 @@ function fillAccountForm(payload) {
     form.action = payload.update_url;
     form.dataset.draftContext = `account-${payload.id}`;
     form.querySelector('[data-method-input]').value = 'PUT';
-    if (form.elements.workflow_version) form.elements.workflow_version.value = payload.workflow_version ?? 0;
     form.elements.account_id.value = payload.id;
     ['name', 'email', 'role'].forEach((name) => { form.elements[name].value = payload[name]; });
     form.querySelector('[name=is_active][type=checkbox]').checked = Boolean(payload.is_active);
@@ -235,6 +234,9 @@ function resetContentForm() {
     form.reset();
     form.action = createUrl;
     form.querySelector('[data-method-input]').value = 'POST';
+    if (form.elements.workflow_version) form.elements.workflow_version.value = '0';
+    if (form.elements.content_plan_id) form.elements.content_plan_id.value = '';
+    form.querySelector('[data-content-form-errors]')?.remove();
     ['headline', 'document_link', 'new_type'].forEach((name) => { form.elements[name].value = ''; });
     form.elements.posting_date.value = form.dataset.defaultDate;
     form.querySelectorAll('[data-editor-for]').forEach((editor) => { editor.innerHTML = ''; });
@@ -250,6 +252,22 @@ function resetContentForm() {
     renderSelectedContentFiles(form);
     updateMediaCount(form);
     form.dataset.draftContext = 'new-content';
+    form.dataset.draftBaseline = contentDraftState(form);
+}
+
+function contentDraftState(form) {
+    const values = [...new FormData(form)].filter(([, value]) => typeof value === 'string');
+    const editors = [...form.querySelectorAll('[data-editor-for]')].map(editor => editor.innerHTML);
+    const files = (selectedContentFiles.get(form) || []).map(fileIdentity);
+    return JSON.stringify([values, editors, files]);
+}
+
+function canReplaceContentDraft(form) {
+    if (!form) return true;
+    if (!form.dataset.recoveredDraft && form.dataset.draftBaseline === contentDraftState(form)) return true;
+    if (window.confirm('Perubahan brief ini belum tersimpan. Buang perubahan dan buka form lain? Pilih Batal untuk mempertahankan draf.')) return true;
+    openModal('content-modal');
+    return false;
 }
 
 function fillContentForm(payload) {
@@ -258,6 +276,8 @@ function fillContentForm(payload) {
     form.action = payload.update_url;
     form.dataset.draftContext = `content-${payload.id}`;
     form.querySelector('[data-method-input]').value = 'PUT';
+    if (form.elements.workflow_version) form.elements.workflow_version.value = payload.workflow_version ?? 0;
+    if (form.elements.content_plan_id) form.elements.content_plan_id.value = payload.id;
     ['posting_date', 'type', 'headline', 'document_link'].forEach((name) => {
         const field = form.querySelector(`[name="${name}"]`);
         if (field) field.value = payload[name] || '';
@@ -282,6 +302,7 @@ function fillContentForm(payload) {
     form.querySelector('[data-existing-media-section]').hidden = !(payload.images || []).length;
     form.querySelector('[data-media-edit-help]').hidden = false;
     updateMediaCount(form);
+    form.dataset.draftBaseline = contentDraftState(form);
 }
 
 function setTimePickerValue(form, value) {
@@ -379,6 +400,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     if (contentForm) toggleNewContentType(contentForm);
     if (contentForm) syncTimePicker(contentForm);
+    if (contentForm) contentForm.dataset.draftBaseline = contentDraftState(contentForm);
     const recoveringModal = document.querySelector('[data-modal].open');
     if (recoveringModal) openModal(recoveringModal.id);
     else {
@@ -440,12 +462,18 @@ document.addEventListener('click', async (event) => {
         }
         if (opener.hasAttribute('data-new-content')) {
             const form = document.getElementById('content-form');
-            if (form?.dataset.draftContext !== 'new-content') resetContentForm();
+            if (form?.dataset.draftContext !== 'new-content') {
+                if (!canReplaceContentDraft(form)) return;
+                delete form.dataset.recoveredDraft;
+                resetContentForm();
+            }
         }
         if (opener.dataset.content) {
             const payload = JSON.parse(opener.dataset.content);
             const form = document.getElementById('content-form');
             if (form?.dataset.draftContext !== `content-${payload.id}`) {
+                if (!canReplaceContentDraft(form)) return;
+                delete form.dataset.recoveredDraft;
                 resetContentForm();
                 fillContentForm(payload);
             }

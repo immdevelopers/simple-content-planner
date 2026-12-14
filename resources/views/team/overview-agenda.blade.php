@@ -7,7 +7,15 @@
         <a class="team-text-link" href="{{ route('brands.index', $isToday ? $todayParams : [...$calendarParams, 'view' => 'agenda', 'status' => $prepStatus]) }}">{{ $isToday ? 'Kalender hari ini' : 'Lihat agenda terkait' }} <svg aria-hidden="true"><use href="#i-chevron-right"/></svg></a>
     </div>
     <div class="team-agenda-list">
-        @forelse ($items as $plan)
+        @php
+            $groups = $isToday ? collect([
+                'Jam tayang sudah lewat' => $items->where('elapsed', true),
+                'Jadwal berikutnya' => $items->where('elapsed', false),
+            ])->filter(fn ($group) => $group->isNotEmpty()) : collect(['' => $items])->filter(fn ($group) => $group->isNotEmpty());
+        @endphp
+        @forelse ($groups as $label => $group)
+            @if ($groups->count() > 1)<p class="team-muted">{{ $label }}</p>@endif
+        @foreach ($isToday ? $group->take($groups->count() > 1 ? 2 : 4) : $group as $plan)
             @php
                 $stage = $planStage($plan);
             @endphp
@@ -24,6 +32,7 @@
                 <span class="team-status" data-stage="{{ $stage }}">{{ $plan['stage_label'] ?? $stages[$stage] }}</span>
                 <svg aria-hidden="true"><use href="#i-chevron-right"/></svg>
             </a>
+        @endforeach
         @empty
             <p class="team-empty-copy">{{ $isToday ? 'Belum ada konten terjadwal hari ini.' : 'Tidak ada jadwal mendatang yang perlu disiapkan di bulan ini.' }}</p>
         @endforelse

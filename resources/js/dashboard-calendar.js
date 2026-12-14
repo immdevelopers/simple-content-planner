@@ -1,3 +1,12 @@
+function plansByDate(plans) {
+    const groups = new Map();
+    for (const plan of plans) {
+        if (!groups.has(plan.date)) groups.set(plan.date, []);
+        groups.get(plan.date).push(plan);
+    }
+    return groups;
+}
+
 document.addEventListener('DOMContentLoaded', () => {
     const root = document.querySelector('[data-overview-calendar]');
     if (!root) return;
@@ -11,6 +20,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const brandPicker = root.querySelector('[data-brand-picker]');
     const brandPickerTrigger = root.querySelector('[data-brand-picker-trigger]');
     const brandPickerSearch = root.querySelector('[data-brand-picker-search]');
+    const popoverSupported = typeof brandPicker.showPopover === 'function' && typeof brandPickerTrigger.popoverTargetElement !== 'undefined';
+    const pickerOpen = () => popoverSupported ? brandPicker.matches(':popover-open') : !brandPicker.hidden;
     const search = root.querySelector('[data-overview-search]');
     const status = root.querySelector('[data-overview-status]');
     const mine = root.querySelector('[data-overview-mine]');
@@ -37,7 +48,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const brandIdentity = (plan) => `<span class="overview-brand-label"><span class="overview-brand-avatar" aria-hidden="true">${plan.brand_logo_url ? `<img src="${escape(plan.brand_logo_url)}" alt="" width="18" height="18" loading="lazy">` : escape(plan.brand_initials || '?')}</span>${escape(plan.brand)}</span>`;
 
     function positionBrandPicker() {
-        if (!brandPicker.matches(':popover-open')) return;
+        if (!pickerOpen()) return;
         const rect = brandPickerTrigger.getBoundingClientRect();
         const viewportWidth = document.documentElement.clientWidth;
         const width = Math.min(330, viewportWidth - 32);
@@ -62,8 +73,8 @@ document.addEventListener('DOMContentLoaded', () => {
         root.querySelector('[data-brand-picker-empty]').hidden = found > 0;
     }
 
-    brandPicker.addEventListener('toggle', () => {
-        const open = brandPicker.matches(':popover-open');
+    function onPickerChange() {
+        const open = pickerOpen();
         brandPickerTrigger.setAttribute('aria-expanded', String(open));
         if (open) {
             brandPickerSearch.value = '';
@@ -71,7 +82,30 @@ document.addEventListener('DOMContentLoaded', () => {
             positionBrandPicker();
             brandPickerSearch.focus({ preventScroll: true });
         }
-    });
+    }
+    if (popoverSupported) {
+        brandPicker.addEventListener('toggle', onPickerChange);
+    } else {
+        brandPicker.hidden = true;
+        brandPicker.removeAttribute('popover');
+        brandPicker.classList.add('brand-picker-fallback');
+        const closePicker = (returnFocus = false) => {
+            brandPicker.hidden = true;
+            onPickerChange();
+            if (returnFocus) brandPickerTrigger.focus({ preventScroll: true });
+        };
+        brandPickerTrigger.addEventListener('click', () => {
+            brandPicker.hidden = !brandPicker.hidden;
+            onPickerChange();
+        });
+        brandPicker.querySelector('[popovertargetaction=hide]').addEventListener('click', () => closePicker(true));
+        document.addEventListener('pointerdown', event => {
+            if (pickerOpen() && !brandPicker.contains(event.target) && !brandPickerTrigger.contains(event.target)) closePicker();
+        });
+        document.addEventListener('keydown', event => {
+            if (pickerOpen() && event.key === 'Escape') closePicker(true);
+        });
+    }
     brandPickerSearch.addEventListener('input', filterBrandOptions);
     window.addEventListener('resize', positionBrandPicker);
     window.addEventListener('scroll', positionBrandPicker, true);
@@ -80,7 +114,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const url = new URL(window.location.href);
         const values = { brands: [...selectedBrands].join(','), q: search.value.trim(), status: status.value === 'all' ? '' : status.value, view: view === 'month' ? '' : view, date: selectedDate, mine: mine?.checked ? '1' : '' };
         Object.entries(values).forEach(([key, value]) => value ? url.searchParams.set(key, value) : url.searchParams.delete(key));
-        window.history.replaceState(null, '', url);
+        window.history.replaceState(window.history.state, '', url);
         root.querySelectorAll('[data-period-link]').forEach((link) => {
             const target = new URL(link.href);
             target.searchParams.set('tab', 'calendar');
@@ -137,7 +171,7 @@ document.addEventListener('DOMContentLoaded', () => {
         monthLayoutKey = key;
         root.style.setProperty('--calendar-entry-height', `${rowHeight}px`);
         root.style.setProperty('--calendar-entry-slots', capacity);
-        const byDate = Map.groupBy(filteredPlans, (plan) => plan.date);
+        const byDate = plansByDate(filteredPlans);
         cells.forEach((day) => {
             const date = day.dataset.overviewCell;
             const plans = byDate.get(date) || [];
@@ -200,7 +234,7 @@ document.addEventListener('DOMContentLoaded', () => {
         brandPickerTrigger.classList.toggle('has-selection', chosen.length > 0);
         brandPickerTrigger.title = chosen.length ? chosen.map((button) => button.dataset.brandName).join(', ') : 'Tampilkan semua brand';
 
-        const byDate = Map.groupBy(filteredPlans, (plan) => plan.date);
+        const byDate = plansByDate(filteredPlans);
         const busy = [...byDate.values()].some((plans) => plans.length > 3);
         root.classList.toggle('is-busy', busy);
         cells.forEach((cell) => {
@@ -212,7 +246,7 @@ document.addEventListener('DOMContentLoaded', () => {
         });
 
         const nextPlans = (data.next_plans || []).filter(matchesFilters);
-        const nextByDate = Map.groupBy(nextPlans, (plan) => plan.date);
+        const nextByDate = plansByDate(nextPlans);
         root.querySelectorAll('[data-next-date]').forEach((link) => {
             const count = (nextByDate.get(link.dataset.nextDate) || []).length;
             link.classList.toggle('has-events', count > 0);
@@ -224,7 +258,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const nextTotal = root.querySelector('[data-next-total]');
         if (nextTotal) nextTotal.textContent = nextPlans.length;
 
-        const monthByDate = Map.groupBy(monthPlans, (plan) => plan.date);
+        const monthByDate = plansByDate(monthPlans);
         const brandTab = document.querySelector('[data-dashboard-tab="brand"]');
         const emptyAgendaAction = selectedBrands.size || query || mine?.checked || status.value !== 'all'
             ? '<button class="btn" type="button" data-overview-reset>Reset filter</button>'

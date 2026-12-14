@@ -51,7 +51,9 @@
                 <a class="btn" href="{{ $drivePackage->contentPlan->teamUrl() }}">Lihat penugasan</a>
             @else
                 <p>Materi akan masuk ke My Drive {{ $managed->uploader->name }}.</p>
-                <x-team-action :plan="$drivePackage->contentPlan" :work="$managed" action="handoff" label="Serahkan ke Uploader" />
+                <x-team-action :plan="$drivePackage->contentPlan" :work="$managed" action="handoff" label="Serahkan ke Uploader">
+                    <input type="hidden" name="material_revision" value="{{ $drivePackage->material_revision }}">
+                </x-team-action>
             @endif
             <p data-drive-caption-reminder role="status" hidden>Simpan perubahan caption sebelum menyerahkan materi.</p>
         </div>

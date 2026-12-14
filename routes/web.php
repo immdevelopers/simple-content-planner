@@ -9,8 +9,8 @@ use App\Http\Controllers\BrandWorkspaceController;
 use App\Http\Controllers\ContentPlanController;
 use App\Http\Controllers\ContentPlanPreviewController;
 use App\Http\Controllers\ContentPlanStatusController;
-use App\Http\Controllers\DriveController;
 use App\Http\Controllers\DriveChunkController;
+use App\Http\Controllers\DriveController;
 use App\Http\Controllers\MediaController;
 use App\Http\Controllers\TeamController;
 use Illuminate\Support\Facades\Route;
@@ -33,7 +33,7 @@ Route::middleware(['auth', 'active.user'])->group(function (): void {
     Route::get('/team/notices', [TeamController::class, 'notices'])->name('team.notices');
     Route::get('/team/notices/history', [TeamController::class, 'noticeHistory'])->name('team.notices.history');
     Route::post('/team/notices/{notice}/open', [TeamController::class, 'openNotice'])->whereNumber('notice')->name('team.notices.open');
-    Route::get('/team/content/{contentPlan}', [TeamController::class, 'show'])->name('team.show');
+    Route::get('/team/content/{contentPlan}', [TeamController::class, 'show'])->withTrashed()->name('team.show');
     Route::post('/team/content/{contentPlan}/{action}', [TeamController::class, 'change'])
         ->whereIn('action', ['assign', 'send', 'start', 'brief_revision', 'produced', 'package', 'handoff', 'asset_revision', 'publish', 'correct_publication', 'schedule'])
         ->name('team.change');
@@ -60,16 +60,18 @@ Route::middleware(['auth', 'active.user'])->group(function (): void {
     Route::put('/brands/{brand}', [BrandController::class, 'update'])->name('brands.update');
     Route::delete('/brands/{brand}', [BrandController::class, 'destroy'])->name('brands.destroy');
     Route::get('/brands/{brand}/workspace', [BrandWorkspaceController::class, 'show'])->name('brands.workspace');
+    Route::get('/brands/{brand}/archive', [ContentPlanController::class, 'archive'])->name('contents.archive');
 
     Route::post('/brands/{brand}/contents', [ContentPlanController::class, 'store'])->name('contents.store');
     Route::put('/contents/{contentPlan}', [ContentPlanController::class, 'update'])->name('contents.update');
     Route::delete('/contents/{contentPlan}', [ContentPlanController::class, 'destroy'])->name('contents.destroy');
+    Route::patch('/contents/{contentPlan}/restore', [ContentPlanController::class, 'restore'])->withTrashed()->name('contents.restore');
     Route::patch('/contents/{contentPlan}/toggle-made', ContentPlanStatusController::class)->name('contents.toggle-made');
-    Route::get('/contents/{contentPlan}/preview', [ContentPlanPreviewController::class, 'show'])->name('contents.preview');
+    Route::get('/contents/{contentPlan}/preview', [ContentPlanPreviewController::class, 'show'])->withTrashed()->name('contents.preview');
     Route::get('/contents/{contentPlan}/detail', [ContentPlanPreviewController::class, 'detail'])->name('contents.detail');
-    Route::get('/contents/{contentPlan}/pdf', [ContentPlanPreviewController::class, 'previewPdf'])->name('contents.pdf.preview');
-    Route::get('/contents/{contentPlan}/pdf/download', [ContentPlanPreviewController::class, 'downloadPdf'])->name('contents.pdf.download');
-    Route::get('/contents/{contentPlan}/print', [ContentPlanPreviewController::class, 'print'])->name('contents.print');
+    Route::get('/contents/{contentPlan}/pdf', [ContentPlanPreviewController::class, 'previewPdf'])->withTrashed()->name('contents.pdf.preview');
+    Route::get('/contents/{contentPlan}/pdf/download', [ContentPlanPreviewController::class, 'downloadPdf'])->withTrashed()->name('contents.pdf.download');
+    Route::get('/contents/{contentPlan}/print', [ContentPlanPreviewController::class, 'print'])->withTrashed()->name('contents.print');
 
     Route::get('/media/brands/{brand}/logo', [MediaController::class, 'brandLogo'])->name('media.brand-logo');
     Route::get('/media/{contentImage}', [MediaController::class, 'show'])->name('media.show');

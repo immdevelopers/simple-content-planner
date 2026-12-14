@@ -11,6 +11,7 @@
 .brand-picker-trigger.has-selection {background:#e5ceb5;color:#251a10}
 .brand-picker {position:fixed;inset:auto;margin:0;padding:0;border:0;border-radius:16px;background:#30261ff5;color:#fff3e6;box-shadow:0 18px 65px #0006,0 2px 12px #0003;backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);overflow:hidden;box-sizing:border-box}
 .brand-picker:popover-open {display:flex;flex-direction:column}
+.brand-picker-fallback:not([hidden]) {display:flex;flex-direction:column;z-index:30}
 .brand-picker-heading {padding:18px 18px 13px;flex-shrink:0}
 .brand-picker-heading strong {display:block;font-size:14px;font-weight:650}
 .brand-picker-heading>span {display:block;font-size:12px;color:#dac7b6;margin-top:5px}

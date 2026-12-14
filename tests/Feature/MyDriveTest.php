@@ -136,6 +136,9 @@ class MyDriveTest extends TestCase
         $this->postJson(route('drive.files.store', $package), ['kind' => 'thumbnail', 'files' => [UploadedFile::fake()->image('cover.png')]])->assertCreated();
         $old = $package->files()->where('kind', 'thumbnail')->first();
         $this->postJson(route('drive.files.store', $package), ['kind' => 'thumbnail', 'files' => [UploadedFile::fake()->image('cover-new.png')]])->assertCreated();
+        Storage::disk('drive')->assertExists($old->path);
+        $this->assertDatabaseHas('media_deletions', ['object_key' => $old->path, 'attempts' => 0]);
+        $this->artisan('media:cleanup')->assertSuccessful();
         Storage::disk('drive')->assertMissing($old->path);
         Storage::disk('drive')->assertExists($asset->path);
         $this->assertSame(1, $package->files()->where('kind', 'thumbnail')->count());
@@ -236,6 +239,7 @@ class MyDriveTest extends TestCase
         $this->assertSame('Tanpa crop', $one->fresh()->notes);
         $this->delete(route('drive.files.destroy', $two))->assertSessionHasNoErrors();
         $this->assertSame(1, $one->fresh()->position);
+        $this->artisan('media:cleanup')->assertSuccessful();
         Storage::disk('drive')->assertMissing($two->path);
     }
 
@@ -301,6 +305,7 @@ class MyDriveTest extends TestCase
         $this->assertModelMissing($package);
         $this->assertModelMissing($folder);
         $this->assertModelMissing($child);
+        $this->artisan('media:cleanup')->assertSuccessful();
         Storage::disk('drive')->assertMissing($first->path);
         Storage::disk('drive')->assertExists($other->path);
     }

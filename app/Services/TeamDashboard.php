@@ -24,7 +24,7 @@ class TeamDashboard
         $person = $personnel->firstWhere('id', $request->integer('person')) ?? $viewer;
         $mode = in_array($request->query('tasks'), ['waiting', 'done', 'review'], true) ? $request->query('tasks') : 'active';
         $search = is_string($request->query('task_q')) ? mb_substr(trim($request->query('task_q')), 0, 100) : '';
-        $scope = TeamWorkflow::query();
+        $scope = TeamWorkflow::query()->whereHas('plan');
         $fields = array_keys(TeamWorkflow::ROLES);
         $assigned = fn ($query, $id) => $query->where(function ($query) use ($fields, $id): void {
             foreach ($fields as $field) {
@@ -99,7 +99,9 @@ class TeamDashboard
             }
             if ($reason === null || $reason === 'legacy') {
                 $query->orWhere(fn ($plan) => $plan->where('is_made', true)->whereDoesntHave('teamWorkflow'))
-                    ->orWhereHas('teamWorkflow', fn ($work) => $work->where('stage', 'review'));
+                    ->orWhereHas('teamWorkflow', fn ($work) => $work->where('stage', 'review'))
+                    ->orWhere(fn ($plan) => $plan->whereHas('drivePackages')
+                        ->whereHas('teamWorkflow', fn ($work) => $work->whereNull('package_id')->whereIn('stage', ['brief', 'queued', 'production', 'materials'])));
             }
             if ($reason === null || $reason === 'owner') {
                 $query->orWhereHas('teamWorkflow', function ($work): void {
@@ -119,39 +121,36 @@ class TeamDashboard
         $now = now('Asia/Jakarta')->toImmutable();
         $tomorrow = $now->addDay()->startOfDay();
         $end = $tomorrow->addDays(7);
-        $tasks = $query->with('plan:id,brand_id,headline,type,posting_date,posting_time')
-            ->orderBy('id')
-            ->get()
-            ->map(function (TeamWorkflow $work) use ($now): ?array {
-                $due = $work->dueAt()?->toImmutable()->setTimezone('Asia/Jakarta');
-                if ($due) {
-                    return ['task' => $work, 'time' => $due, 'is_deadline' => true, 'late' => $due < $now];
-                }
+        $inDatabaseZone = fn ($date) => $date->setTimezone(config('app.timezone'))->toDateTimeString();
+        $due = TeamWorkflow::dueSql();
+        $base = $this->inPriorityOrder($query);
+        $today = (clone $base)->whereRaw("$due < ?", [$inDatabaseZone($tomorrow)])
+            ->paginate(10, pageName: 'today_page')->withQueryString()->fragment('team-daily-today');
+        $week = (clone $base)->whereRaw("$due >= ? AND $due < ?", [$inDatabaseZone($tomorrow), $inDatabaseZone($end)]);
+        $counts = DB::query()->fromSub((clone $week)->reorder()->select([])->selectRaw("$due AS effective_due")->toBase(), 'deadlines');
+        foreach (range(0, 6) as $offset) {
+            $day = $tomorrow->addDays($offset);
+            $counts->selectRaw("SUM(CASE WHEN effective_due >= ? AND effective_due < ? THEN 1 ELSE 0 END) AS day_$offset",
+                [$inDatabaseZone($day), $inDatabaseZone($day->addDay())]);
+        }
+        $counts = (array) $counts->first();
+        $deadlineCounts = collect(range(0, 6))->mapWithKeys(fn ($offset) => [
+            $tomorrow->addDays($offset)->toDateString() => (int) ($counts["day_$offset"] ?? 0),
+        ]);
+        $entry = function (TeamWorkflow $work) use ($now): array {
+            $due = $work->dueAt()->toImmutable()->setTimezone('Asia/Jakarta');
 
-                if ($work->plan->posting_date->toDateString() !== $now->toDateString()) {
-                    return null;
-                }
-
-                $time = $work->plan->posting_time;
-                $schedule = $time ? $now->setTimeFromTimeString($time) : $now->endOfDay();
-
-                return ['task' => $work, 'time' => $schedule, 'is_deadline' => false, 'late' => false];
-            })
-            ->filter()
-            ->filter(fn ($entry) => $entry['time'] < $end)
-            ->sortBy([['late', 'desc'], ['time', 'asc']])
-            ->values();
-
-        (new \Illuminate\Database\Eloquent\Collection($tasks->pluck('task')->all()))
-            ->load('plan.brand:id,name', 'plan.teamWorkflow', 'package.teamWorkflow');
-
-        [$today, $upcoming] = $tasks->partition(fn ($entry) => $entry['time'] < $tomorrow);
+            return ['task' => $work, 'time' => $due, 'is_deadline' => true, 'late' => $due->lte($now)];
+        };
 
         return [
             'date' => $now,
-            'today' => $today->values(),
-            'upcoming' => $upcoming->values(),
-            'late_count' => $today->where('late', true)->count(),
+            'today' => $today->getCollection()->map($entry),
+            'today_pages' => $today,
+            'upcoming' => $week->limit(12)->get()->map($entry),
+            'upcoming_count' => $deadlineCounts->sum(),
+            'deadline_counts' => $deadlineCounts,
+            'late_count' => (clone $base)->reorder()->whereRaw("$due <= ?", [$inDatabaseZone($now)])->count(),
         ];
     }
 
@@ -160,8 +159,8 @@ class TeamDashboard
         return $query->with('plan.brand', 'plan.teamWorkflow', 'package')
             ->join('content_plans', 'content_plans.id', '=', 'team_workflows.content_plan_id')
             ->select('team_workflows.*')
-            ->orderByRaw("CASE team_workflows.stage WHEN 'brief' THEN COALESCE(team_workflows.brief_due_at, content_plans.posting_date) WHEN 'ready' THEN content_plans.posting_date ELSE COALESCE(team_workflows.production_due_at, content_plans.posting_date) END")
-            ->orderBy('content_plans.posting_time')->orderBy('team_workflows.id');
+            ->orderByRaw('COALESCE('.TeamWorkflow::dueSql().', content_plans.posting_date)')
+            ->orderBy('team_workflows.id');
     }
 
     private function teamRoster($personnel)
@@ -170,6 +169,7 @@ class TeamDashboard
         foreach (TeamWorkflow::OWNER_STAGES as $field => $stages) {
             $slots = implode(', ', array_fill(0, count($stages), '?'));
             $byRole = DB::table('team_workflows')->join('users', 'users.id', '=', 'team_workflows.'.$field)
+                ->join('content_plans', 'content_plans.id', '=', 'team_workflows.content_plan_id')->whereNull('content_plans.deleted_at')
                 ->where(fn ($q) => $q->where('stage', 'published')->orWhere(fn ($member) => $member
                     ->where('users.is_active', true)->where('users.role', TeamWorkflow::ROLES[$field])))
                 ->selectRaw("$field AS person_id, team_workflows.id AS workflow_id, stage, CASE WHEN stage IN ($slots) THEN 1 ELSE 0 END AS current_slot", $stages);

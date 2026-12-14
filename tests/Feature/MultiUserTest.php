@@ -36,7 +36,7 @@ class MultiUserTest extends TestCase
         $image = $plan->images()->create(['file_path' => 'shared.png', 'original_name' => 'shared.png', 'mime_type' => 'image/png', 'file_size' => 7, 'sort_order' => 0]);
         foreach (array_keys(User::ROLES) as $role) {
             $user = User::factory()->create(['role' => $role]);
-            $this->actingAs($user)->get(route('brands.index', ['period' => '2026-11']))->assertOk()->assertSee($brand->name)->assertSee($plan->headline)->assertSee('Pengaturan');
+            $this->actingAs($user)->get(route('brands.index', ['tab' => 'calendar', 'period' => '2026-11']))->assertOk()->assertSee($brand->name)->assertSee($plan->headline)->assertSee('Pengaturan');
             $this->get(route('brands.workspace', $brand))->assertOk()->assertSee($plan->headline);
             $this->get(route('contents.preview', $plan))->assertOk();
             $this->get(route('contents.detail', $plan))->assertOk();

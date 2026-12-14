@@ -32,7 +32,6 @@ class ContentPlanPdfService
                     'name' => $image->original_name,
                     'src' => $this->storedImageDataUri($image->file_path, $image->mime_type),
                 ])
-                ->filter(fn (array $image): bool => $image['src'] !== null)
                 ->values(),
         ])->render());
         $dompdf->setPaper('a4', 'portrait');
@@ -58,14 +57,44 @@ class ContentPlanPdfService
                 return null;
             }
 
-            $contents = stream_get_contents($stream);
-            fclose($stream);
+            try {
+                $contents = stream_get_contents($stream, 8 * 1024 * 1024 + 1);
+            } finally {
+                fclose($stream);
+            }
 
-            if ($contents === false || $contents === '') {
+            if ($contents === false || $contents === '' || strlen($contents) > 8 * 1024 * 1024) {
                 return null;
             }
 
-            return $this->dataUri($contents, $mimeType ?: $this->mimeTypeFromPath($objectKey));
+            $mimeType ??= $this->mimeTypeFromPath($objectKey);
+            if ($mimeType === 'image/svg+xml') {
+                return $this->dataUri($contents, $mimeType);
+            }
+            $info = @getimagesizefromstring($contents);
+            if (! $info || $info[0] * $info[1] > 18000000) {
+                return null;
+            }
+            $source = @imagecreatefromstring($contents);
+            if (! $source) {
+                return null;
+            }
+            $ratio = min(1, 1050 / max($info[0], $info[1]));
+            $width = max(1, (int) round($info[0] * $ratio));
+            $height = max(1, (int) round($info[1] * $ratio));
+            $target = imagecreatetruecolor($width, $height);
+            imagealphablending($target, false);
+            imagesavealpha($target, true);
+            imagecopyresampled($target, $source, 0, 0, 0, 0, $width, $height, $info[0], $info[1]);
+            $jpeg = $info['mime'] === 'image/jpeg';
+            ob_start();
+            try {
+                $encoded = $jpeg ? imagejpeg($target, null, 83) : imagepng($target, null, 6);
+
+                return $encoded ? $this->dataUri(ob_get_contents(), $jpeg ? 'image/jpeg' : 'image/png') : null;
+            } finally {
+                ob_end_clean();
+            }
         } catch (Throwable $exception) {
             Log::warning('Media could not be embedded in content plan PDF.', [
                 'object_key' => $objectKey,

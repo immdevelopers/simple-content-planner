@@ -38,16 +38,16 @@
     </div>
     @endif
     <div class="dashboard-panel" id="dashboard-calendar-panel" role="tabpanel" aria-labelledby="dashboard-calendar-tab" data-dashboard-panel="calendar" @if ($activeTab !== 'calendar') hidden @endif>
-        @include('brands.partials.dashboard-calendar')
+        @if ($activeTab === 'calendar') @include('brands.partials.dashboard-calendar') @endif
     </div>
     @if (isset($tabs['settings']))
     <div class="dashboard-panel" id="dashboard-settings-panel" role="tabpanel" aria-labelledby="dashboard-settings-tab" data-dashboard-panel="settings" @if ($activeTab !== 'settings') hidden @endif>
-        @include('brands.partials.settings')
+        @if ($activeTab === 'settings') @include('brands.partials.settings') @endif
     </div>
     @endif
     @if (isset($tabs['drive']))
     <div class="dashboard-panel" id="dashboard-drive-panel" role="tabpanel" aria-labelledby="dashboard-drive-tab" data-dashboard-panel="drive" @if ($activeTab !== 'drive') hidden @endif>
-        @if ($team ? $activeTab === 'drive' : $activeTab !== 'upload') @include('drive.browser') @endif
+        @if ($activeTab === 'drive') @include('drive.browser') @endif
     </div>
     @endif
     @if (isset($tabs['upload']))
@@ -58,7 +58,7 @@
     <footer class="studio-footer"><span>Make room for good ideas.</span></footer>
 </div>
 @can('create', \App\Models\Brand::class) @include('brands.partials.brand-form-modal') @endcan
-@can('manage-accounts') @include('brands.partials.account-form-modal') @endcan
+@if ($activeTab === 'settings') @can('manage-accounts') @include('brands.partials.account-form-modal') @endcan @endif
 @include('brands.partials.calendar-content-dialog')
-@if (isset($tabs['drive']) || isset($tabs['upload'])) @include('drive.dialogs') @endif
+@if (in_array($activeTab, ['drive', 'upload'], true)) @include('drive.dialogs') @endif
 @endsection

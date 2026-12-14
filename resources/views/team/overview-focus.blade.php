@@ -11,7 +11,7 @@
         <div class="team-focus-info">
             <small>{{ $teamFocus->plan->brand->name }} · {{ $teamFocus->plan->type_label }}</small>
             <strong>{{ $teamFocus->plan->headline }}</strong>
-            <p>{{ \App\Models\TeamWorkflow::LABELS[$teamFocus->stage] }} @if ($due) · <span @class(['team-late' => $due->isPast()])>{{ $due->isPast() ? 'Terlambat' : 'Tenggat' }} {{ $due->format('d/m H:i') }} WIB</span>@endif</p>
+            <p>{{ \App\Models\TeamWorkflow::LABELS[$teamFocus->stage] }} @if ($due) · <span @class(['team-late' => $due->lte(now())])>{{ $due->lte(now()) ? 'Terlambat' : 'Tenggat' }} {{ $due->format('d/m H:i') }} WIB</span>@endif</p>
         </div>
         <div class="team-focus-foot"><a class="btn primary" href="{{ $focusUrl }}">{{ $teamFocus->actionLabel() }}<svg aria-hidden="true"><use href="#i-chevron-right"/></svg></a><small>{{ $teamPersonal['active'] }} perlu tindakan</small></div>
     @else

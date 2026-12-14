@@ -54,7 +54,7 @@ class StudioManagementTest extends TestCase
         $brand = Brand::factory()->for($user)->create();
         ContentPlan::factory()->for($brand)->create(['posting_date' => '2027-01-20', 'headline' => 'Owned January plan']);
         ContentPlan::factory()->create(['posting_date' => '2027-01-20', 'headline' => 'Private January plan']);
-        $response = $this->actingAs($user)->get(route('brands.index', ['period' => '2026-12']))->assertOk();
+        $response = $this->actingAs($user)->get(route('brands.index', ['tab' => 'calendar', 'period' => '2026-12']))->assertOk();
         $this->assertSame('2027-01', $response['nextCalendarMonth']->format('Y-m'));
         $this->assertEqualsCanonicalizing(['Owned January plan', 'Private January plan'], $response['nextCalendarPlans']->pluck('headline')->all());
         $this->assertSame('Hari Natal', $response['calendarHolidays']['2026-12-25']);
@@ -65,8 +65,8 @@ class StudioManagementTest extends TestCase
     public function test_unavailable_holiday_year_is_disclosed_and_last_supported_month_has_no_invalid_navigation(): void
     {
         $user = User::factory()->create();
-        $this->actingAs($user)->get(route('brands.index', ['period' => '2028-06']))->assertOk()->assertSee('Data libur nasional 2028 belum tersedia.');
-        $response = $this->actingAs($user)->get(route('brands.index', ['period' => '2100-12']))->assertOk();
+        $this->actingAs($user)->get(route('brands.index', ['tab' => 'calendar', 'period' => '2028-06']))->assertOk()->assertSee('Data libur nasional 2028 belum tersedia.');
+        $response = $this->actingAs($user)->get(route('brands.index', ['tab' => 'calendar', 'period' => '2100-12']))->assertOk();
         $this->assertFalse($response['canShowNextMonth']);
         $this->assertCount(0, $response['nextCalendarPlans']);
     }

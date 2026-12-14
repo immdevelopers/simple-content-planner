@@ -9,11 +9,12 @@ use App\Models\ContentPlan;
 use App\Models\DriveFile;
 use App\Models\TeamWorkflow;
 use App\Models\User;
-use App\Support\PlannerNavigation;
 use App\Services\DriveBrowser;
 use App\Services\IndonesianHolidays;
 use App\Services\MediaCleanupService;
 use App\Services\MediaStorageService;
+use App\Services\TeamDashboard;
+use App\Support\PlannerNavigation;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -46,7 +47,7 @@ class BrandController extends Controller
         $accounts = null;
         $editingAccount = null;
         $accountSearch = is_string($request->query('account_q')) ? mb_substr(trim($request->query('account_q')), 0, 120) : '';
-        if ($request->user()->isSuperAdmin()) {
+        if ($activeTab === 'settings' && $request->user()->isSuperAdmin()) {
             $accounts = User::query()->when($accountSearch !== '', fn ($query) => $query->where(fn ($q) => $q->where('name', 'like', '%'.$accountSearch.'%')->orWhere('email', 'like', '%'.$accountSearch.'%')))
                 ->orderByDesc('is_active')->orderBy('name')->paginate(12, ['id', 'name', 'email', 'role', 'is_active'], 'accounts_page')->withQueryString();
             if (old('_method') === 'PUT' && filter_var(old('account_id'), FILTER_VALIDATE_INT)) {
@@ -63,10 +64,12 @@ class BrandController extends Controller
         $gridStart = $calendarMonth->startOfWeek(CarbonImmutable::MONDAY);
         $gridEnd = $calendarMonth->endOfMonth()->endOfWeek(CarbonImmutable::SUNDAY);
 
-        $calendarPlans = ContentPlan::query()
+        $showCalendar = $activeTab === 'calendar';
+        $showSummary = $activeTab === 'overview';
+        $calendarPlans = ($showCalendar || $showSummary) ? ContentPlan::query()
             ->whereIn('brand_id', $brands->modelKeys())
-            ->whereDate('posting_date', '>=', $gridStart->toDateString())
-            ->whereDate('posting_date', '<=', $gridEnd->toDateString())
+            ->where('posting_date', '>=', ($showCalendar ? $gridStart : $calendarMonth)->toDateString())
+            ->where('posting_date', '<', ($showCalendar ? $gridEnd->addDay() : $calendarMonth->addMonth())->toDateString())
             ->with($team ? ['brand.contentTypes', 'teamWorkflow'] : ['brand.contentTypes'])
             ->orderBy('posting_date')
             ->orderBy('posting_time')
@@ -92,10 +95,10 @@ class BrandController extends Controller
                     'year' => $plan->posting_date->year,
                     'month' => $plan->posting_date->month,
                 ]) : null,
-            ]);
+            ]) : collect();
         $plansByDate = $calendarPlans->groupBy('date');
         $calendarDays = collect();
-        for ($date = $gridStart; $date->lte($gridEnd); $date = $date->addDay()) {
+        for ($date = $gridStart; $showCalendar && $date->lte($gridEnd); $date = $date->addDay()) {
             $calendarDays->push([
                 'date' => $date,
                 'plans' => $plansByDate->get($date->toDateString(), collect()),
@@ -109,7 +112,7 @@ class BrandController extends Controller
         ];
 
         $nextCalendarMonth = $calendarMonth->addMonth();
-        $canShowNextMonth = $nextCalendarMonth->year <= 2100;
+        $canShowNextMonth = $showCalendar && $nextCalendarMonth->year <= 2100;
         $nextCalendarPlans = $canShowNextMonth
             ? ContentPlan::query()->whereIn('brand_id', $brands->modelKeys())
                 ->forMonth($nextCalendarMonth->year, $nextCalendarMonth->month)
@@ -128,13 +131,14 @@ class BrandController extends Controller
                 $nextCalendarDays->push($date);
             }
         }
-        $calendarHolidays = $holidays->between($gridStart, $canShowNextMonth ? $nextCalendarDays->last() : $gridEnd);
+        $calendarHolidays = $showCalendar ? $holidays->between($gridStart, $canShowNextMonth ? $nextCalendarDays->last() : $gridEnd) : [];
         $holidaySource = config("calendar_holidays.sources.{$calendarMonth->year}");
 
         $studioPlans = $monthPlans->values();
-        $studioTodayPlans = ContentPlan::query()
+        $studioTodayPlans = $showSummary ? ContentPlan::query()
             ->whereIn('brand_id', $brands->modelKeys())
-            ->whereDate('posting_date', $today->toDateString())
+            ->where('posting_date', '>=', $today->toDateString())
+            ->where('posting_date', '<', $today->addDay()->toDateString())
             ->when($activeTab === 'overview', fn ($query) => $query->with($team ? ['brand:id,name', 'teamWorkflow'] : ['brand:id,name']))
             ->orderBy('posting_time')
             ->orderBy('id')
@@ -142,12 +146,13 @@ class BrandController extends Controller
             ->map(fn (ContentPlan $plan) => [
                 'headline' => $plan->headline,
                 'time' => $plan->posting_time ? substr((string) $plan->posting_time, 0, 5) : '',
+                'elapsed' => $plan->posting_time && substr($plan->posting_time, 0, 5) < $clock->format('H:i'),
                 'is_made' => $plan->is_made,
                 'detail_url' => route('contents.detail', $plan),
                 'preview_url' => route($team ? 'contents.detail' : 'contents.preview', $plan),
                 ...($activeTab === 'overview' ? ['brand' => $plan->brand->name] : []),
                 ...($team && $activeTab === 'overview' ? $this->teamCalendarData($plan, $user, $clock) : []),
-            ]);
+            ]) : collect();
         $studioWeeks = collect(range(1, (int) ceil($calendarMonth->daysInMonth / 7)))
             ->map(function (int $week) use ($studioPlans, $calendarMonth, $team): array {
                 $start = ($week - 1) * 7 + 1;
@@ -162,8 +167,8 @@ class BrandController extends Controller
                 ];
             });
 
-        $driveData = ! $team || isset($tabs['drive']) || isset($tabs['upload']) ? $drive->data($request) : [];
-        $teamData = $team ? app(\App\Services\TeamDashboard::class)->data($request, $activeTab) : [];
+        $driveData = in_array($activeTab, ['drive', 'upload'], true) ? $drive->data($request) : [];
+        $teamData = $team && in_array($activeTab, ['space', 'overview'], true) ? app(TeamDashboard::class)->data($request, $activeTab) : [];
         if (! $team && $activeTab === 'overview' && $user->isSuperAdmin()) {
             $teamData['teamRoster'] = User::select('id', 'name', 'role', 'is_active')->orderByDesc('is_active')->orderBy('name')->get()
                 ->map(fn (User $person): array => ['person' => $person]);
@@ -256,23 +261,27 @@ class BrandController extends Controller
             return back()->withInput($request->except('logo'))->withErrors(['logo' => 'Brand gagal diperbarui. Silakan coba lagi.']);
         }
 
-        $pending = $this->cleanup->flush();
-
-        return back()->with($pending ? 'status' : 'success', $pending
-            ? 'Brand berhasil diperbarui. Beberapa file lama masih menunggu pembersihan.'
-            : 'Brand berhasil diperbarui.');
+        return back()->with('success', 'Brand berhasil diperbarui.');
     }
 
     public function destroy(Brand $brand): RedirectResponse
     {
         $this->authorize('delete', $brand);
-        $brand->load('contentPlans.images');
 
         try {
-            DB::transaction(function () use ($brand): void {
+            $deleted = DB::transaction(function () use ($brand): bool {
+                $brand = Brand::lockForUpdate()->findOrFail($brand->id);
+                $plans = $brand->contentPlans()->withTrashed()->lockForUpdate()->with('images', 'teamWorkflow')->get();
+                if ($plans->contains(fn (ContentPlan $plan) => $plan->requiresArchive())) {
+                    return false;
+                }
                 $this->cleanup->queue(DriveFile::whereHas('package', fn ($query) => $query->where('brand_id', $brand->id))->pluck('path')->all(), 'drive');
-                $this->cleanup->queue([$brand->logo_path, ...$brand->contentPlans->flatMap(fn ($plan) => $plan->images->pluck('file_path'))->all()]);
+                $this->cleanup->queue([$brand->logo_path, ...$plans->flatMap(fn ($plan) => $plan->images->pluck('file_path'))->all()]);
+                // Remove packages before MySQL cascades through their folders and planner links.
+                $brand->drivePackages()->delete();
                 $brand->delete();
+
+                return true;
             });
         } catch (Throwable $exception) {
             report($exception);
@@ -280,10 +289,10 @@ class BrandController extends Controller
             return back()->withErrors(['brand' => 'Brand gagal dihapus dari penyimpanan.']);
         }
 
-        $pending = $this->cleanup->flush();
+        if (! $deleted) {
+            return back()->withErrors(['brand' => 'Brand masih menyimpan jadwal berproses, arsip, atau paket terkait. Riwayat dan file dipertahankan.']);
+        }
 
-        return redirect()->route('brands.index', ['tab' => 'brand'])->with($pending ? 'status' : 'success', $pending
-            ? 'Brand beserta kontennya telah dihapus. Beberapa file masih menunggu pembersihan.'
-            : 'Brand beserta semua kontennya telah dihapus.');
+        return redirect()->route('brands.index', ['tab' => 'brand'])->with('success', 'Brand beserta semua kontennya telah dihapus.');
     }
 }

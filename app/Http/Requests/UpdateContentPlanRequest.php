@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Models\TeamWorkflow;
 use Illuminate\Validation\Rule;
 
 class UpdateContentPlanRequest extends StoreContentPlanRequest
@@ -15,7 +16,10 @@ class UpdateContentPlanRequest extends StoreContentPlanRequest
     {
         return [
             ...parent::rules(),
-            ...(\App\Models\TeamWorkflow::enabled() ? ['workflow_version' => ['required', 'integer', 'min:0']] : []),
+            ...(TeamWorkflow::enabled() ? [
+                'workflow_version' => ['required', 'integer', 'min:0'],
+                'confirm_manual_deadlines' => ['sometimes', 'accepted'],
+            ] : []),
             'retain_images' => ['nullable', 'array'],
             'retain_images.*' => [
                 'integer',

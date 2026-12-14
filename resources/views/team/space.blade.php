@@ -68,7 +68,7 @@
                 @php
                     $plan = $task->plan;
                     $due = $task->dueAt()?->copy()->timezone('Asia/Jakarta');
-                    $priority = $teamMode === 'active' ? ($due?->isPast() ? 'Terlambat' : ($due?->isToday() ? 'Hari ini' : null)) : null;
+                    $priority = $teamMode === 'active' ? ($due?->lte(now()) ? 'Terlambat' : ($due?->isToday() ? 'Hari ini' : null)) : null;
                     $target = $task->actionUrl($viewer);
                     $stateLabel = $task->revision_reason ? ($task->stage === 'brief' ? 'Revisi brief' : 'Revisi materi') : \App\Models\TeamWorkflow::LABELS[$task->stage];
                 @endphp

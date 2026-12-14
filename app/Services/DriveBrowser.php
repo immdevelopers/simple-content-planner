@@ -48,7 +48,7 @@ class DriveBrowser
             ->when($brand && $query === '', fn ($q) => $q->where('folder_id', $folder?->id))
             ->when($query !== '', fn ($q) => $q->where(fn ($q) => $q->where('title', 'like', '%'.$query.'%')->orWhere('caption', 'like', '%'.$query.'%')->orWhereHas('files', fn ($f) => $f->where('original_name', 'like', '%'.$query.'%')->orWhere('label', 'like', '%'.$query.'%'))->when(! $brand, fn ($q) => $q->orWhereHas('brand', fn ($b) => $b->where('name', 'like', '%'.$query.'%')))))
             ->when($brand ? $status : (in_array($view, ['draft', 'ready'], true) ? $view : ''), fn ($q, $value) => $q->where('status', $value))
-            ->when($view === 'mine', fn ($q) => $q->whereHas('teamWorkflow', fn ($work) => $work->where('stage', 'ready')->where('uploader_id', $user->id)))
+            ->when($view === 'mine', fn ($q) => $q->whereHas('teamWorkflow', fn ($work) => $work->whereHas('plan')->where('stage', 'ready')->where('uploader_id', $user->id)))
             ->when($view === 'published', fn ($q) => $q->where('status', 'ready')->whereHas('teamWorkflow', fn ($work) => $work->where('stage', 'published')))
             ->with('files', 'folder', 'creator', 'brand', ...($team ? ['teamWorkflow'] : []))->withCount('files')->withSum('files', 'size')
             ->orderByDesc('updated_at')->paginate(12, ['*'], 'drive_page')->withQueryString() : null;

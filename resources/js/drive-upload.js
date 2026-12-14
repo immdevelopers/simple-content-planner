@@ -1,3 +1,5 @@
+import { timedAbort } from './request-timeout.js';
+
 export class DriveUploadError extends Error {
     constructor(message, stopBatch = false, status = null) { super(message); this.stopBatch = stopBatch; this.status = status; }
 }
@@ -51,16 +53,30 @@ async function fileFingerprint(file, count) {
 }
 
 export async function cancelDriveUpload({owner, url, token, csrf, storage = browserStorage(), request = globalThis.fetch}) {
-    const response = await request(`${url}/chunks/${encodeURIComponent(token)}`, {
-        method: 'DELETE', headers: {Accept: 'application/json', 'X-CSRF-TOKEN': csrf},
-        signal: AbortSignal.timeout(10000),
-    });
-    if (response.status !== 204) throw new DriveUploadError('Upload belum dapat dibatalkan. Periksa koneksi dan akses akun.');
-    updatePendingUpload(owner, url, storage, token);
+    const timeout = timedAbort(10000);
+    try {
+        const response = await request(`${url}/chunks/${encodeURIComponent(token)}`, {
+            method: 'DELETE', headers: {Accept: 'application/json', 'X-CSRF-TOKEN': csrf},
+            signal: timeout.controller.signal,
+        });
+        if (response.status !== 204) throw new DriveUploadError('Upload belum dapat dibatalkan. Periksa koneksi dan akses akun.');
+        updatePendingUpload(owner, url, storage, token);
+    } finally {
+        timeout.clear();
+    }
 }
 
-export function uploadDriveFile(options) {
-    return options.file.size > DRIVE_CHUNK_BYTES ? uploadDriveChunks(options) : uploadDriveRequest(options);
+export async function uploadDriveFile(options) {
+    const {file, fields, url, owner, newToken = () => crypto.randomUUID()} = options;
+    if (file.size > DRIVE_CHUNK_BYTES) return uploadDriveChunks(options);
+    let tokens = uploadTokens.get(file);
+    if (!tokens) { tokens = new Map(); uploadTokens.set(file, tokens); }
+    const kind = fields.find(([name]) => name === 'kind')?.[1] || '';
+    const key = `${owner ?? ''}|${url}|${kind}`;
+    const token = tokens.get(key) ?? newToken();
+    tokens.set(key, token);
+    await uploadDriveRequest({...options, fields: [...fields, ['upload_token', token]]});
+    tokens.delete(key);
 }
 
 async function uploadDriveChunks(options) {

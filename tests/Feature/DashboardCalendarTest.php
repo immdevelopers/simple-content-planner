@@ -29,7 +29,7 @@ class DashboardCalendarTest extends TestCase
         $secondPlan = ContentPlan::factory()->for($second)->create(['posting_date' => '2026-11-06', 'is_made' => false]);
         $sharedPlan = ContentPlan::factory()->for($other)->create(['posting_date' => '2026-11-03', 'posting_time' => '23:00', 'is_made' => false, 'headline' => 'Private other headline']);
 
-        $response = $this->actingAs($user)->get(route('brands.index', ['period' => '2026-11']))
+        $response = $this->actingAs($user)->get(route('brands.index', ['tab' => 'calendar', 'period' => '2026-11']))
             ->assertOk()->assertSee('Private other brand')->assertSee('Private other headline');
 
         $this->assertEqualsCanonicalizing([$firstPlan->id, $secondPlan->id, $sharedPlan->id], $response['calendarPlans']->pluck('id')->all());
@@ -47,7 +47,7 @@ class DashboardCalendarTest extends TestCase
             ContentPlan::factory()->for($brand)->create(['posting_date' => $date, 'is_made' => false]);
         }
 
-        $response = $this->actingAs($user)->get(route('brands.index', ['period' => '2026-11']))->assertOk();
+        $response = $this->actingAs($user)->get(route('brands.index', ['tab' => 'calendar', 'period' => '2026-11']))->assertOk();
 
         $this->assertSame(42, $response['calendarDays']->count());
         $this->assertSame('2026-10-26', $response['calendarDays']->first()['date']->toDateString());
@@ -91,7 +91,7 @@ class DashboardCalendarTest extends TestCase
         $brand = Brand::factory()->for($user)->create();
         ContentPlan::factory()->for($brand)->create(['posting_date' => '2026-11-03', 'headline' => '</script><script>alert("xss")</script>']);
 
-        $this->actingAs($user)->get(route('brands.index', ['period' => '2026-11']))
+        $this->actingAs($user)->get(route('brands.index', ['tab' => 'calendar', 'period' => '2026-11']))
             ->assertOk()->assertDontSee('</script><script>alert', false)->assertSee('\\u003C', false);
     }
 
@@ -112,6 +112,22 @@ class DashboardCalendarTest extends TestCase
         $this->assertSame([2, 1, 0, 0, 1], $response['studioWeeks']->pluck('count')->all());
         $this->assertSame(4, $response['studioPlans']->count());
         $this->assertEqualsCanonicalizing([$todayPlan->headline, 'Private today schedule'], $response['studioTodayPlans']->pluck('headline')->all());
+    }
+
+    public function test_drive_requests_do_not_load_either_calendar_month_and_calendar_keeps_leap_day(): void
+    {
+        $brand = Brand::factory()->create();
+        $user = User::factory()->create(['role' => 'super_admin']);
+        $leap = ContentPlan::factory()->for($brand)->create(['posting_date' => '2024-02-29', 'headline' => 'Last leap day']);
+        $march = ContentPlan::factory()->for($brand)->create(['posting_date' => '2024-03-01', 'headline' => 'Next month boundary']);
+        $this->actingAs($user)->get(route('brands.index', ['tab' => 'drive', 'period' => '2024-02']))
+            ->assertOk()->assertDontSee('data-overview-data', false)
+            ->assertViewHas('calendarPlans', fn ($plans) => $plans->isEmpty())
+            ->assertViewHas('nextCalendarPlans', fn ($plans) => $plans->isEmpty());
+        $this->get(route('brands.index', ['tab' => 'calendar', 'period' => '2024-02']))
+            ->assertOk()->assertSee('data-overview-data', false)->assertSee($march->headline)
+            ->assertViewHas('calendarStats', fn ($stats) => $stats['total'] === 1);
+        $this->assertSame([$leap->id], $brand->contentPlans()->forMonth(2024, 2)->pluck('id')->all());
     }
 
     public function test_workspace_uses_the_studio_overview_before_team_handoff_is_enabled(): void

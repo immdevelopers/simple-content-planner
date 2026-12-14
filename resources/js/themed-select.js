@@ -9,7 +9,9 @@ function closeMenu() {
     opened = null;
     current.button.setAttribute('aria-expanded', 'false');
     current.button.removeAttribute('aria-activedescendant');
-    if (current.panel.hasAttribute('popover') && current.panel.matches(':popover-open')) current.panel.hidePopover();
+    if (current.panel.hasAttribute('popover') && typeof current.panel.hidePopover === 'function') {
+        try { current.panel.hidePopover(); } catch { current.panel.removeAttribute('popover'); }
+    }
     current.panel.hidden = true;
 }
 
@@ -143,7 +145,9 @@ function enhance(select) {
         opened = state;
         panel.hidden = false;
         render();
-        if (panel.hasAttribute('popover')) panel.showPopover();
+        if (panel.hasAttribute('popover')) {
+            try { panel.showPopover(); } catch { panel.removeAttribute('popover'); }
+        }
         button.setAttribute('aria-expanded', 'true');
         activate(active);
     }

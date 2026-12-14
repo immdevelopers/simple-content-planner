@@ -11,13 +11,60 @@ use ZipArchive;
 
 class DriveStorageService
 {
-    public function store(DrivePackage $package, UploadedFile $file, ?callable $trackPath = null): array
+    public function ensureDirectory(string $key): string
+    {
+        $directory = Storage::disk('drive')->path($key);
+        if (! is_dir($directory) && ! @mkdir($directory, 0700, true) && ! is_dir($directory)) {
+            throw new RuntimeException('Direktori penyimpanan belum tersedia.');
+        }
+
+        return $directory;
+    }
+
+    public function withVolumeLock(callable $operation): mixed
+    {
+        $handle = fopen($this->ensureDirectory('.locks').DIRECTORY_SEPARATOR.'volume', 'c');
+        if (! $handle) {
+            throw new RuntimeException('Penyimpanan sementara belum tersedia.');
+        }
+        try {
+            if (! flock($handle, LOCK_EX)) {
+                throw new RuntimeException('Penyimpanan sedang sibuk. Coba kembali.');
+            }
+
+            return $operation();
+        } finally {
+            fclose($handle);
+        }
+    }
+
+    public function requireSpace(int $bytes, ?string $directory = null): void
+    {
+        $root = $directory ?? Storage::disk('drive')->path('.locks');
+        $free = disk_free_space($root);
+        if ($free === false || $free < $bytes + 104857600) {
+            throw new RuntimeException('Ruang penyimpanan belum cukup. Coba kembali setelah ruang tersedia.');
+        }
+    }
+
+    public function store(DrivePackage $package, UploadedFile $file, ?callable $trackPath = null, ?string $staged = null): array
     {
         // Original publish assets are preserved byte-for-byte on a private disk.
         $path = 'uploads/'.$package->brand_id.'/'.$package->id.'/'.Str::uuid();
         $metadata = ['path' => $path, 'original_name' => $this->safeName($file->getClientOriginalName()), 'mime_type' => $file->getMimeType() ?: 'application/octet-stream', 'size' => $file->getSize()];
         if ($trackPath) {
             $trackPath($path);
+        }
+        if ($staged) {
+            $disk = Storage::disk('drive');
+            $disk->makeDirectory(dirname($path));
+            $source = $disk->path($staged);
+            $destination = $disk->path($path);
+            if (stat(dirname($source))['dev'] !== stat(dirname($destination))['dev'] || ! rename($source, $destination)) {
+                throw new RuntimeException('File belum dapat dipindah secara atomik. Coba kembali.');
+            }
+
+            return $metadata;
         }
         $stream = fopen($file->getRealPath(), 'rb');
         try {
@@ -40,6 +87,11 @@ class DriveStorageService
 
     public function bundle(DrivePackage $package): string
     {
+        return $this->withVolumeLock(fn () => $this->buildBundle($package));
+    }
+
+    private function buildBundle(DrivePackage $package): string
+    {
         $disk = Storage::disk('drive');
         foreach ($disk->files('exports') as $old) {
             if ($disk->lastModified($old) < time() - 86400) {
@@ -49,9 +101,7 @@ class DriveStorageService
         $key = 'exports/'.Str::uuid().'.zip';
         $disk->makeDirectory('exports');
         $path = $disk->path($key);
-        if (disk_free_space(dirname($path)) < $package->files->sum('size') + 104857600) {
-            throw new RuntimeException('Ruang penyimpanan belum cukup untuk membuat ZIP. Unduh file satu per satu.');
-        }
+        $this->requireSpace($package->files->sum('size') + 1048576, dirname($path));
         $zip = new ZipArchive;
         if ($zip->open($path, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) {
             throw new RuntimeException('ZIP belum dapat dibuat.');

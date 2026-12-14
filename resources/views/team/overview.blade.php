@@ -86,7 +86,7 @@
         @if ($admin) @include('team.overview-roster') @endif
 
         <div class="summary-board">
-            @include('team.overview-agenda', ['items' => $studioTodayPlans->take(4), 'isToday' => true])
+            @include('team.overview-agenda', ['items' => $studioTodayPlans, 'isToday' => true])
             @include('team.overview-agenda', ['items' => $next, 'isToday' => false])
         </div>
         <div class="summary-board">
